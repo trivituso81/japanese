@@ -1285,7 +1285,7 @@ function lessonCardMarkup(lesson, mastery) {
 }
 
 function companionMarkup(cfg, mastery, cycle) {
-  return `<div class="mnn-tc-companion" data-lesson-id="${cfg.currentLesson}">
+  return `<div class="mnn-tc-companion mnn-tc-dialogue" data-lesson-id="${cfg.currentLesson}">
     ${cycleBarMarkup(cfg)}
     ${dualMasteryMarkup(mastery)}
     ${spokenListMarkup(mastery)}
@@ -1311,7 +1311,8 @@ function phaseSwitcherMarkup(cfg) {
 }
 
 function naoMarkup(cfg, mastery, cycle, radar) {
-  return `<div class="mnn-tc-nao" data-lesson-id="${cfg.currentLesson}">
+  return `<div class="mnn-tc-nao mnn-tc-dialogue" data-lesson-id="${cfg.currentLesson}">
+    <p class="mnn-tc-speaker">直人先生</p>
     ${cycleBarMarkup(cfg)}
     ${phaseSwitcherMarkup(cfg)}
     <section class="mnn-tc-card mnn-tc-current">
@@ -1375,7 +1376,7 @@ function injectStyles() {
   const css = document.createElement("style");
   css.id = STYLE_ID;
   css.textContent = `
-.mnn-tc-nao,.mnn-tc-companion,.mnn-tc-lessons{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:var(--washi-ink,#1c1917);padding:12px;display:grid;gap:16px}
+.mnn-tc-nao,.mnn-tc-companion,.mnn-tc-lessons{font-family:var(--washi-ui,Outfit,ui-sans-serif,system-ui,sans-serif);color:var(--washi-ink,#1c1917);padding:12px;display:grid;gap:16px}
 .mnn-tc-kicker{margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--washi-muted,#57534e)}
 .mnn-tc-nao h3,.mnn-tc-companion h3,.mnn-tc-lessons h3,.mnn-tc-nao h4,.mnn-tc-companion h4{margin:4px 0 8px;font-size:18px;color:var(--washi-ink,#1c1917)}
 .mnn-tc-hint,.mnn-tc-meta,.mnn-tc-en{color:var(--washi-muted,#57534e);font-size:13px;line-height:1.5}
@@ -1390,12 +1391,11 @@ function injectStyles() {
 .mnn-tc-tick.is-current{transform:scaleY(1.6)}
 .mnn-tc-rings{display:flex;align-items:center;gap:10px;position:relative;flex-wrap:nowrap}
 .mnn-tc-ring{width:48px;height:48px}
-.mnn-tc-ring-track{stroke:var(--washi-hairline,#E7E5E4)}
+.mnn-tc-ring-track{stroke:var(--washi-track,rgba(42,24,16,.14))}
 .mnn-tc-ring-wrap{display:grid;justify-items:center;gap:2px}
 .mnn-tc-ring-label{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--washi-muted,#57534e)}
-.mnn-tc-hanko{width:36px;height:36px;border:2px solid var(--washi-hanko,${VERMILION});border-radius:50%;color:var(--washi-hanko,${VERMILION});display:none;place-items:center;font-family:"Noto Serif JP",serif;font-weight:700}
-.mnn-tc-hanko.is-on{display:grid;animation:mnn-tc-hanko 220ms cubic-bezier(0.22,1,0.36,1) both}
-@keyframes mnn-tc-hanko{from{transform:scale(1.25) rotate(-8deg)}to{transform:scale(1) rotate(-4deg)}}
+.mnn-tc-hanko{width:36px;height:36px;border:2px solid var(--washi-hanko,${VERMILION});border-radius:50%;color:var(--washi-hanko,${VERMILION});display:none;place-items:center;font-family:var(--washi-mincho,"Shippori Mincho"),serif;font-weight:700}
+.mnn-tc-hanko.is-on{display:grid;animation:hankoSlam 360ms cubic-bezier(0.15,1.45,0.28,1) both}
 .mnn-tc-check{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:14px;color:var(--washi-ink,#1c1917)}
 .mnn-tc-check rt{font-size:9.5px}
 .mnn-tc-check time{margin-left:auto;color:var(--washi-hanko,${VERMILION});font-size:12px}
@@ -1408,6 +1408,7 @@ function injectStyles() {
 .mnn-tc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .mnn-tc-lesson.is-hidden{display:none}
 .mnn-tc-lesson h4,.mnn-tc-nao h3,.mnn-tc-lessons h3{line-break:strict}
+.mnn-tc-lesson h4,.mnn-tc-lesson,.mnn-tc-check span{word-break:keep-all}
 .mnn-tc-ln{font-size:12px;color:var(--washi-accent,${INDIGO});font-weight:600}
 .mnn-tc-gap{color:var(--washi-shield,${AMBER});font-size:12px;margin:8px 0 0}
 .mnn-tc-seal{color:var(--washi-hanko,${VERMILION});font-size:12px;margin:8px 0 0}
@@ -1415,7 +1416,7 @@ function injectStyles() {
 .mnn-tc-brief{white-space:pre-wrap;background:var(--washi-canvas,#FAF9F6);color:var(--washi-ink,#1c1917);border-radius:12px;padding:10px;font-size:12px}
 .mnn-tc-combos,.mnn-tc-spoken{display:grid;gap:8px}
 .mnn-tc-combos-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
-.mnn-tc-jp{font-size:20px;line-height:1.7;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;margin:6px 0;color:var(--washi-ink,#1c1917);line-break:strict}
+.mnn-tc-jp{font-size:20px;line-height:1.7;font-family:var(--washi-jp,"Zen Maru Gothic"),sans-serif;margin:6px 0;color:var(--washi-ink,#1c1917);word-break:keep-all;line-break:strict}
 .mnn-tc-empty{color:var(--washi-muted,#78716c);font-size:13px}
 .mnn-tc-modal{position:fixed;inset:0;background:rgba(17,19,23,.45);display:grid;place-items:center;z-index:80;padding:16px}
 .mnn-tc-modal-card{background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border-radius:20px;max-width:520px;width:100%;padding:18px;display:grid;gap:10px;box-shadow:var(--washi-shadow,0 24px 60px rgba(17,19,23,.25));border:1px solid var(--washi-hairline,#E7E5E4)}
@@ -1425,7 +1426,7 @@ function injectStyles() {
 .mnn-tc-timer{position:relative;width:64px;height:64px;flex:none;padding:8px;box-sizing:border-box}
 .mnn-tc-timer .mnn-tc-ring{position:absolute;inset:8px;width:auto;height:auto}
 .mnn-tc-timer .mnn-tc-ring-arc{stroke:var(--washi-accent,${INDIGO})}
-.mnn-tc-timer strong{position:absolute;inset:8px;display:flex;align-items:center;justify-content:center;margin:0;font-size:11px;font-variant-numeric:tabular-nums;line-height:1;pointer-events:none;color:var(--washi-ink,#1c1917)}
+.mnn-tc-timer strong{position:absolute;inset:8px;display:flex;align-items:center;justify-content:center;margin:0;font-size:11px;font-variant-numeric:tabular-nums;line-height:1;pointer-events:none;color:var(--washi-numeral,var(--washi-ink,#1c1917))}
 .mnn-tc-sr{position:absolute;width:0;height:0;overflow:hidden}
 .mnn-tc-icon{border:0;background:none;font-size:24px;cursor:pointer;line-height:1;color:var(--washi-ink,#1c1917)}
 .mnn-tc-timeout .mnn-tc-timer strong{color:var(--washi-shield,${AMBER})}
@@ -1435,6 +1436,9 @@ function injectStyles() {
 #habit-combo-modal[hidden]{display:none !important}
 html[data-washi-theme="ink"] .mnn-tc-btn-primary{color:#111317}
 html[data-washi-theme="ink"] .mnn-tc-pill.is-on{color:#111317}
+html[data-washi-theme="ink"] .mnn-tc-ring-track{stroke:rgba(255,255,255,0.12)}
+html[data-washi-theme="ink"] .mnn-tc-timer strong{color:#f5f5f4}
+html[data-washi-theme="ink"] .mnn-tc-tick{background:rgba(255,255,255,0.12)}
 `;
   document.head.appendChild(css);
 }

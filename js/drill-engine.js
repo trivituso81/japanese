@@ -45,6 +45,7 @@ let session = null;
 let shortcutUnsub = null;
 let furiTimer = null;
 let ringRaf = 0;
+let windowSpaceBound = false;
 
 const raf = typeof requestAnimationFrame === "function"
   ? requestAnimationFrame
@@ -147,51 +148,70 @@ function injectCss() {
   const css = document.createElement("style");
   css.id = STYLE_ID;
   css.textContent = `
-#habit-drill { font-family: "Hiragino Sans", "Noto Sans JP", "Outfit", sans-serif; color: var(--washi-ink, #1c1917); }
-#habit-drill .hd-card { background: var(--washi-card, #fff); border: 1px solid var(--washi-hairline, #e7e5e4); border-radius: 16px; padding: 20px 18px 16px; box-shadow: var(--washi-shadow, 0 8px 24px rgba(28,25,23,.06)); }
-#habit-drill .hd-kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--washi-muted, #78716c); margin: 0 0 8px; }
-#habit-drill .hd-prompt { font-size: 24px; line-height: 1.7; margin: 0 0 14px; }
+#habit-drill { font-family: var(--washi-ui, Outfit, sans-serif); color: var(--washi-ink, #1c1917); }
+#habit-drill .hd-card { position: relative; background: var(--washi-card, rgba(255,248,236,.62)); border: 1px solid var(--washi-glass-edge, rgba(255,255,255,.55)); border-left: 5px solid var(--hd-accent, var(--washi-cyan, #06b6d4)); border-radius: 16px; padding: 20px 18px 16px; box-shadow: var(--washi-shadow, 0 8px 24px rgba(28,25,23,.06)); backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25); animation: hd-slide-in 200ms ease-out both; overflow: hidden; }
+#habit-drill .hd-card[data-hd-type="cloze"] { --hd-accent: var(--washi-cyan, #06b6d4); }
+#habit-drill .hd-card[data-hd-type="star_scramble"] { --hd-accent: var(--washi-gold, #e8b84a); }
+#habit-drill .hd-card[data-hd-type="spoken_8s"] { --hd-accent: var(--washi-crimson, #dc143c); }
+#habit-drill .hd-card[data-hd-type="verb_sprint"] { --hd-accent: var(--washi-jade, #10b981); }
+#habit-drill .hd-card[data-hd-type="done"] { --hd-accent: var(--washi-gold, #e8b84a); }
+@keyframes hd-slide-in { from { transform: translateX(-18px); opacity: 0; } to { transform: none; opacity: 1; } }
+#habit-drill .hd-kicker { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--washi-muted, #78716c); margin: 0 0 8px; font-family: var(--washi-ui, Outfit, sans-serif); font-weight: 700; }
+#habit-drill .hd-prompt { font-family: var(--washi-jp, "Zen Maru Gothic", sans-serif); font-size: clamp(1.8rem, 4.2vw, 2.35rem); line-height: 1.7; margin: 0 0 14px; word-break: keep-all; }
 #habit-drill .hd-en { font-size: 18px; line-height: 1.5; margin: 0 0 12px; }
-#habit-drill .hd-blank { display: inline-block; min-width: 3.2em; border-bottom: 2px solid var(--washi-accent, #4338ca); margin: 0 .12em; }
+#habit-drill .hd-blank { display: inline-block; min-width: 3.2em; border-bottom: 2px solid var(--washi-accent, #d97706); margin: 0 .12em; }
 #habit-drill ruby.hd-ruby { ruby-position: over; }
+#habit-drill .hd-ruby rt, #habit-drill rt { font-size: 9.5px; }
 #habit-drill .hd-rt-hidden { filter: blur(7px); opacity: .55; user-select: none; transition: filter 160ms, opacity 160ms; }
 #habit-drill.hd-furi-peek .hd-rt-hidden,
 #habit-drill .hd-rt-hidden.hd-rt-show { filter: none; opacity: 1; }
 #habit-drill .hd-choices, #habit-drill .hd-pool, #habit-drill .hd-grades { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#habit-drill .hd-btn { appearance: none; font: inherit; font-size: 16px; line-height: 1.4; padding: 12px 12px; border-radius: 12px; border: 1px solid var(--washi-hairline, #e7e5e4); background: var(--washi-canvas, #faf9f6); color: var(--washi-ink, #1c1917); cursor: pointer; text-align: left; min-height: 48px; }
-#habit-drill .hd-btn:hover { border-color: var(--washi-accent, #4338ca); }
-#habit-drill .hd-btn[aria-pressed="true"] { outline: 2px solid var(--washi-accent, #4338ca); background: var(--washi-accent-soft, #eef2ff); }
-#habit-drill .hd-btn.hd-correct { background: var(--washi-matcha-soft, #ecfdf5); border-color: var(--washi-matcha, #059669); }
+#habit-drill .hd-btn { appearance: none; font: inherit; font-size: 16px; line-height: 1.4; padding: 12px 12px; border-radius: 12px; border: 1px solid var(--washi-hairline, #e7e5e4); background: color-mix(in srgb, var(--washi-card-solid, #fff8ec) 78%, transparent); color: var(--washi-ink, #1c1917); cursor: pointer; text-align: left; min-height: 48px; }
+#habit-drill .hd-btn:hover { border-color: var(--washi-accent, #d97706); }
+#habit-drill .hd-btn[aria-pressed="true"] { outline: 2px solid var(--washi-accent, #d97706); background: var(--washi-accent-soft, rgba(217,119,6,.14)); }
+#habit-drill .hd-btn.hd-correct { background: var(--washi-jade-soft, rgba(16,185,129,.18)); border-color: var(--washi-jade, #10b981); color: var(--washi-jade, #047857); }
 #habit-drill .hd-btn.hd-wrong { background: var(--washi-hanko-soft, #fff1f2); border-color: var(--washi-hanko, #e11d48); }
 #habit-drill .hd-btn.hd-recommend { box-shadow: 0 0 0 2px var(--washi-shield, #d97706); background: var(--washi-shield-soft, #fffbeb); }
 #habit-drill .hd-btn:disabled { opacity: .45; cursor: default; }
 #habit-drill .hd-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--washi-shield-soft, #fff7ed); border: 1px solid color-mix(in srgb, var(--washi-shield, #d97706) 28%, var(--washi-hairline, #e7e5e4)); font-size: 14px; line-height: 1.55; }
+#habit-drill .hd-note.hd-ok { background: var(--washi-jade-soft, rgba(16,185,129,.16)); border-color: var(--washi-jade, #10b981); color: var(--washi-jade, #047857); }
 #habit-drill .hd-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 14px; }
-#habit-drill .hd-slot { min-height: 56px; border: 1px dashed var(--washi-hairline, #d6d3d1); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; background: var(--washi-canvas, #faf9f6); color: var(--washi-ink, #1c1917); }
-#habit-drill .hd-slot.hd-star { border-color: var(--washi-accent, #4338ca); background: var(--washi-accent-soft, #eef2ff); }
-#habit-drill .hd-slot.hd-anchor { border-color: var(--washi-matcha, #059669); }
+#habit-drill .hd-slot { min-height: 56px; border: 1px dashed var(--washi-hairline, #d6d3d1); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; background: color-mix(in srgb, var(--washi-card-solid, #fff8ec) 70%, transparent); color: var(--washi-ink, #1c1917); }
+#habit-drill .hd-slot.hd-star { border-color: var(--washi-accent, #d97706); background: var(--washi-accent-soft, rgba(217,119,6,.14)); }
+#habit-drill .hd-slot.hd-anchor { border-color: var(--washi-jade, #10b981); }
+#habit-drill .hd-slot.hd-ok { border-color: var(--washi-jade, #10b981); background: var(--washi-jade-soft, rgba(16,185,129,.16)); border-style: solid; }
 #habit-drill .hd-slot.hd-filled { border-style: solid; }
 #habit-drill .hd-slot-lab { font-size: 11px; letter-spacing: .12em; color: var(--washi-muted, #78716c); }
 #habit-drill .hd-ring-wrap { position: relative; width: 132px; height: 132px; margin: 8px auto 16px; }
 #habit-drill .hd-ring { width: 132px; height: 132px; transform: rotate(-90deg); }
-#habit-drill .hd-ring-bg { fill: none; stroke: var(--washi-hairline, #e7e5e4); stroke-width: 8; }
-#habit-drill .hd-ring-fg { fill: none; stroke: var(--washi-accent, #4338ca); stroke-width: 8; stroke-linecap: round; transition: stroke 120ms; }
-#habit-drill .hd-ring.hd-early .hd-ring-fg { stroke: var(--washi-matcha, #059669); }
-#habit-drill .hd-ring.hd-late .hd-ring-fg { stroke: var(--washi-shield, #d97706); }
-#habit-drill .hd-ring-time { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 650; pointer-events: none; }
-#habit-drill .hd-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-#habit-drill .hd-badge { font-size: 12px; padding: 4px 8px; border-radius: 999px; background: var(--washi-accent-soft, #eef2ff); color: var(--washi-accent, #3730a3); }
+#habit-drill .hd-ring-bg { fill: none; stroke: var(--washi-track, rgba(42,24,16,.14)); stroke-width: 8; }
+#habit-drill .hd-ring-fg { fill: none; stroke: var(--washi-cyan, #06b6d4); stroke-width: 8; stroke-linecap: round; }
+#habit-drill .hd-ring.hd-late .hd-ring-fg { stroke: var(--washi-crimson, #dc143c); }
+#habit-drill .hd-ring.hd-fast .hd-ring-fg { stroke: var(--washi-jade, #10b981); }
+#habit-drill .hd-ring-time { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; pointer-events: none; color: var(--washi-numeral, var(--washi-ink, #1c1917)); font-family: var(--washi-ui, Outfit, sans-serif); }
+#habit-drill .hd-fast-tag { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%) skewX(-12deg); font-family: var(--washi-ui, Outfit, sans-serif); font-size: 12px; font-weight: 800; letter-spacing: .12em; color: var(--washi-card-solid, #fff); background: var(--washi-jade, #10b981); padding: 3px 10px; border-radius: 3px; }
+#habit-drill .hd-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+#habit-drill .hd-badge { font-size: 12px; padding: 4px 10px; border-radius: 4px; background: var(--washi-accent-soft, rgba(217,119,6,.14)); color: var(--washi-accent, #d97706); transform: skewX(-12deg); font-weight: 700; letter-spacing: .04em; }
 #habit-drill .hd-badge.hd-plain { background: var(--washi-hanko-soft, #fff1f2); color: var(--washi-hanko, #9f1239); }
 #habit-drill .hd-wide { grid-column: 1 / -1; text-align: center; }
 #habit-drill .hd-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
-#habit-drill .hd-progress { font-size: 12px; color: var(--washi-muted, #78716c); margin: 0; }
-#habit-drill .hd-mute { appearance: none; font: inherit; font-size: 12px; font-weight: 650; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--washi-hairline, #e7e5e4); background: var(--washi-card, #fff); color: var(--washi-ink, #1c1917); cursor: pointer; }
-#habit-drill .hd-mute[aria-pressed="true"] { background: var(--washi-accent-soft, #eef2ff); color: var(--washi-accent, #4338ca); }
-#habit-drill .hd-sprint-bar { height: 6px; background: var(--washi-hairline, #e7e5e4); border-radius: 99px; overflow: hidden; margin: 0 0 12px; }
-#habit-drill .hd-sprint-bar > i { display: block; height: 100%; background: var(--washi-accent, #4338ca); width: 100%; transform-origin: left; }
-#habit-drill .hd-done { text-align: center; padding: 28px 12px; display: grid; gap: 12px; justify-items: center; }
+#habit-drill .hd-progress { font-size: 12px; color: var(--washi-numeral, var(--washi-muted, #78716c)); margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
+#habit-drill .hd-mute { appearance: none; font: inherit; font-size: 12px; font-weight: 650; padding: 6px 10px; border-radius: 4px; border: 1px solid var(--washi-hairline, #e7e5e4); background: var(--washi-card, #fff); color: var(--washi-ink, #1c1917); cursor: pointer; transform: skewX(-12deg); }
+#habit-drill .hd-mute[aria-pressed="true"] { background: var(--washi-accent-soft, rgba(217,119,6,.14)); color: var(--washi-accent, #d97706); }
+#habit-drill .hd-sprint-bar { height: 6px; background: var(--washi-track, rgba(42,24,16,.14)); border-radius: 99px; overflow: hidden; margin: 0 0 12px; }
+#habit-drill .hd-sprint-bar > i { display: block; height: 100%; background: var(--washi-accent, #d97706); width: 100%; transform-origin: left; }
+#habit-drill .hd-done { text-align: center; padding: 28px 12px; display: grid; gap: 14px; justify-items: center; position: relative; }
+#habit-drill .hd-stage-clear { width: 100%; }
+#habit-drill .hd-stage-kicker { font-family: var(--washi-ui, Outfit, sans-serif); font-size: 13px; font-weight: 800; letter-spacing: .28em; color: var(--washi-gold, #e8b84a); margin: 0; transform: skewX(-12deg); }
+#habit-drill .hd-stage-title { font-family: var(--washi-mincho, "Shippori Mincho", serif); font-size: clamp(1.8rem, 4vw, 2.35rem); font-weight: 700; margin: 0; letter-spacing: .04em; word-break: keep-all; }
+#habit-drill .hd-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: min(100%, 420px); }
+#habit-drill .hd-stat { background: color-mix(in srgb, var(--washi-card-solid, #fff8ec) 55%, transparent); border: 1px solid var(--washi-glass-edge, rgba(255,255,255,.4)); border-radius: 12px; padding: 10px 6px; }
+#habit-drill .hd-stat-n { display: block; font-family: var(--washi-ui, Outfit, sans-serif); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--washi-numeral, var(--washi-ink)); }
+#habit-drill .hd-stat-l { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--washi-muted); margin-top: 2px; }
+#habit-drill .hd-done-heat { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) {
   #habit-drill .hd-rt-hidden { transition: none; }
+  #habit-drill .hd-card { animation: none; }
 }
 `;
   document.head.appendChild(css);
@@ -225,6 +245,10 @@ function bindShortcuts() {
     mountEl.tabIndex = 0;
     mountEl.addEventListener("keydown", onMountKey);
   }
+  if (!windowSpaceBound && typeof window !== "undefined") {
+    window.addEventListener("keydown", onWindowSpace, true);
+    windowSpaceBound = true;
+  }
 }
 
 function unbindShortcuts() {
@@ -236,6 +260,25 @@ function unbindShortcuts() {
     document.removeEventListener("keydown", onDocumentSpace, true);
   }
   if (mountEl) mountEl.removeEventListener("keydown", onMountKey);
+}
+
+function onWindowSpace(e) {
+  if (e.code !== "Space" && e.key !== " ") return;
+  if (typingTarget(e.target)) return;
+  if (!session) return;
+  if (!habitRootVisible()) return;
+  const root = $("habit-root");
+  if (root && root.getAttribute("data-habit-tab") !== "drill") return;
+  e.preventDefault();
+  if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+  else e.stopPropagation();
+  const wide = mountEl && mountEl.querySelector(".hd-btn.hd-wide");
+  if (wide && !wide.disabled) {
+    wide.click();
+    return;
+  }
+  if (session.done) return;
+  handleSpace();
 }
 
 function onMountKey(e) {
@@ -419,6 +462,8 @@ export function startSession(cards, opts) {
     furiPeek: false,
     results: [],
     done: false,
+    startedAt: performance.now(),
+    runKind: o.runKind || "full_run",
     ui: defaultUi(list[0]),
     onGrade: typeof o.onGrade === "function" ? o.onGrade : null,
     onComplete: typeof o.onComplete === "function" ? o.onComplete : null
@@ -717,6 +762,7 @@ function paintStar(card, ui) {
     const frag = ui.placed[i];
     const lab = i === starSlot ? "★" : labels[i] || String(i + 1);
     let cls = "hd-slot" + (i === starSlot ? " hd-star" : "") + (frag != null ? " hd-filled" : "");
+    if (ui.checked && ui.result && ui.result.correct) cls += " hd-ok";
     if (ui.checked && anchors.has(frag)) cls += " hd-anchor";
     const body = frag != null ? renderSmartFurigana(card.fragments[frag], f) : "";
     return `<button type="button" class="${cls}" data-hd-slot="${i}">
@@ -733,9 +779,9 @@ function paintStar(card, ui) {
     </button>`;
   }).join("");
   const note = ui.checked
-    ? `<p class="hd-note" role="status">${ui.result && ui.result.correct
+    ? `<p class="hd-note${ui.result && ui.result.correct ? " hd-ok" : ""}" role="status">${ui.result && ui.result.correct
       ? "Clause order and ★ token match."
-      : `★ token ${ui.result && ui.result.starOk ? "is right" : "is wrong"}; particle-predicate anchors are outlined in matcha.`}</p>`
+      : `★ token ${ui.result && ui.result.starOk ? "is right" : "is wrong"}; particle-predicate anchors are outlined in jade.`}</p>`
     : "";
   return `${progressHtml()}
     <p class="hd-kicker">問題2 · 文の組み立て</p>
@@ -749,6 +795,17 @@ function cardNoun(n) {
   return Number(n) === 1 ? "card" : "cards";
 }
 
+function ringStrokeColor(remaining01, frozenFast) {
+  if (frozenFast) return "var(--washi-jade, #10b981)";
+  const t = Math.max(0, Math.min(1, remaining01));
+  const cyan = [6, 182, 212];
+  const gold = [245, 197, 66];
+  const crimson = [225, 29, 72];
+  const mix = (a, b, p) => a.map((v, i) => Math.round(v + (b[i] - v) * p));
+  const rgb = t >= 0.5 ? mix(gold, cyan, (t - 0.5) * 2) : mix(crimson, gold, t * 2);
+  return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+}
+
 function paintSpoken(card, ui) {
   const hideHint = (card.stability || 0) >= MATURE_STABILITY;
   const elapsed = ui.revealed && ui.frozenMs != null ? ui.frozenMs : ui.elapsedMs;
@@ -757,7 +814,9 @@ function paintSpoken(card, ui) {
   const pct = Math.max(0, 1 - elapsed / SPOKEN_LIMIT_MS);
   const dash = circ * (1 - pct);
   const late = elapsed >= SPOKEN_LIMIT_MS;
-  const ringCls = ui.revealed ? (late ? " hd-late" : " hd-early") : (late ? " hd-late" : "");
+  const frozenFast = !!(ui.revealed && !late);
+  const ringCls = ui.revealed ? (late ? " hd-late" : " hd-fast") : (late ? " hd-late" : "");
+  const stroke = ringStrokeColor(pct, frozenFast);
   const answer = ui.revealed
     ? `<p class="hd-prompt jp" lang="ja">${renderSmartFurigana(card.answerJp, { hide: false })}</p>`
     : "";
@@ -772,9 +831,11 @@ function paintSpoken(card, ui) {
       <svg class="hd-ring${ringCls}" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="hd-ring-bg" cx="50" cy="50" r="42"></circle>
         <circle class="hd-ring-fg" cx="50" cy="50" r="42"
+          stroke="${stroke}"
           stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${dash.toFixed(2)}"></circle>
       </svg>
       <div class="hd-ring-time">${remaining.toFixed(1)}</div>
+      ${frozenFast ? `<span class="hd-fast-tag">FAST!</span>` : ""}
     </div>
     ${answer}
     ${ui.revealed
@@ -810,11 +871,40 @@ function paintSprint(card, ui) {
     <div class="hd-choices">${choices}</div>`;
 }
 
+function formatRunTime(ms) {
+  const sec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m + ":" + String(s).padStart(2, "0");
+}
+
+function doneHeatmapHtml() {
+  const src = $("habit-heatmap");
+  const cls = [];
+  if (src) src.querySelectorAll("i").forEach(i => cls.push(i.className || ""));
+  while (cls.length < 7) cls.push("");
+  const days = cls.slice(-7);
+  days[days.length - 1] = "on";
+  return `<div class="washi-heatmap hd-done-heat" aria-label="Week consistency">${
+    days.map(c => `<i class="${esc(c)}"></i>`).join("")
+  }</div>`;
+}
+
 function paintDone() {
   const n = session.results.length;
-  return `<div class="hd-done">
-    <p class="hd-kicker">Run complete</p>
-    <p class="hd-prompt">${n} rated · ${n} ${cardNoun(n)}</p>
+  const fast = session.results.filter(r =>
+    r.itemType === "spoken_8s" && r.responseMs > 0 && r.responseMs < SPOKEN_LIMIT_MS
+  ).length;
+  const elapsed = session.startedAt ? performance.now() - session.startedAt : 0;
+  return `<div class="hd-done hd-stage-clear">
+    <p class="hd-stage-kicker">STAGE CLEAR</p>
+    <h2 class="hd-stage-title" lang="ja">本日の特訓 完了!</h2>
+    <div class="hd-stats" role="group" aria-label="Run stats">
+      <div class="hd-stat"><span class="hd-stat-n">${n}</span><span class="hd-stat-l">カード</span></div>
+      <div class="hd-stat"><span class="hd-stat-n">${formatRunTime(elapsed)}</span><span class="hd-stat-l">タイム</span></div>
+      <div class="hd-stat"><span class="hd-stat-n">${fast}</span><span class="hd-stat-l">FAST!</span></div>
+    </div>
+    ${doneHeatmapHtml()}
     <button type="button" class="hd-btn hd-wide" data-hd-back-today>Back to Today</button>
   </div>`;
 }
@@ -830,10 +920,11 @@ function tickRing() {
   const svg = mountEl && mountEl.querySelector(".hd-ring");
   const remaining = Math.max(0, (SPOKEN_LIMIT_MS - session.ui.elapsedMs) / 1000);
   if (timeEl) timeEl.textContent = remaining.toFixed(1);
+  const pct = Math.max(0, remaining / 8);
   if (fg) {
     const circ = 2 * Math.PI * 42;
-    const pct = Math.max(0, remaining / 8);
     fg.setAttribute("stroke-dashoffset", (circ * (1 - pct)).toFixed(2));
+    fg.setAttribute("stroke", ringStrokeColor(pct, false));
   }
   if (svg && session.ui.easyDisabled) svg.classList.add("hd-late");
   if (!session.ui.revealed) ringRaf = raf(tickRing);
@@ -862,7 +953,7 @@ function paint() {
   if (ringRaf) caf(ringRaf);
   ringRaf = 0;
   if (session.done) {
-    el.innerHTML = `<article class="hd-card">${paintDone()}</article>`;
+    el.innerHTML = `<article class="hd-card" data-hd-type="done">${paintDone()}</article>`;
     wire();
     return;
   }
@@ -873,7 +964,7 @@ function paint() {
   else if (card.itemType === "spoken_8s") body = paintSpoken(card, session.ui);
   else if (card.itemType === "verb_sprint") body = paintSprint(card, session.ui);
   else body = `<p>Unknown itemType ${esc(card.itemType)}</p>`;
-  el.innerHTML = `<article class="hd-card">${body}</article>`;
+  el.innerHTML = `<article class="hd-card" data-hd-type="${esc(card.itemType)}">${body}</article>`;
   wire();
   if (card.itemType === "spoken_8s" && !session.ui.revealed) tickRing();
   if (card.itemType === "verb_sprint" && !session.ui.sprintOver) tickSprint();

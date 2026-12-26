@@ -34,7 +34,7 @@ import { mountDrill, startSession } from "./drill-engine.js";
 import { setSoundEnabled, isSoundEnabled } from "./audio-feedback.js";
 import { initTutorCompanion, onFullRunComplete } from "./tutor-companion.js";
 
-const HABIT_VERSION = "2.0.4";
+const HABIT_VERSION = "2.0.5";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -216,6 +216,39 @@ function paintDrillEmpty(kind, message) {
   if (back) back.addEventListener("click", () => goHabit("#/today"));
 }
 
+function cardHasRuby(card) {
+  if (!card) return false;
+  const bits = [card.sentence, card.answerJp, card.targetJp];
+  if (Array.isArray(card.fragments)) bits.push(...card.fragments);
+  return bits.some(s => typeof s === "string" && /\{[^}]+\}/.test(s));
+}
+
+/** Cold Full Run opener: L1–42 cloze/star with ruby so Smart Furigana is visible. */
+function pinSmartFuriOpener(cards, currentLesson) {
+  if (!Array.isArray(cards) || !cards.length) return cards;
+  const cur = Number(currentLesson) || 43;
+  const isOpener = c =>
+    Number(c.lessonId) >= 1 && Number(c.lessonId) < cur
+    && (c.itemType === "cloze" || c.itemType === "star_scramble")
+    && cardHasRuby(c);
+  const i = cards.findIndex(isOpener);
+  if (i === 0) return cards;
+  if (i > 0) {
+    const [hit] = cards.splice(i, 1);
+    cards.unshift(hit);
+    return cards;
+  }
+  let spare = null;
+  try {
+    spare = (listCloze() || []).find(isOpener) || (listStarScrambles() || []).find(isOpener);
+  } catch (e) {}
+  if (!spare) return cards;
+  const drill = toDrillCard(spare) || spare;
+  const cid = drill.cardId || drill.id;
+  cards[0] = Object.assign({}, drill, { id: drill.id || cid, cardId: cid });
+  return cards;
+}
+
 function queueItemToDrill(item) {
   if (!item) return null;
   const id = item.cardId || item.id;
@@ -333,8 +366,11 @@ export async function beginHabitRun(kind) {
     seedInventory();
     const session = await startRun(runKind);
     const currentLesson = (session && session.currentLesson) || DEFAULT_HABIT_CONFIG.currentLesson;
-    const cards = ensureHydratedMix(
-      (session && session.items ? session.items : []).map(queueItemToDrill),
+    const cards = pinSmartFuriOpener(
+      ensureHydratedMix(
+        (session && session.items ? session.items : []).map(queueItemToDrill),
+        currentLesson
+      ),
       currentLesson
     );
     if (!cards.length) {

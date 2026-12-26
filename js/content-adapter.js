@@ -1692,8 +1692,15 @@ function tokensOf(jp) {
     .filter(Boolean);
 }
 
+function tokensKeepRuby(jp) {
+  return String(jp || "")
+    .replace(/[。！？!?]/g, "")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
 function fourChunksFrom(jp) {
-  const tok = tokensOf(jp);
+  const tok = tokensKeepRuby(jp);
   if (tok.length < 3) return null;
   if (tok.length === 3) return [tok[0], tok[1], tok[2], "。"];
   if (tok.length === 4) return tok;
@@ -1714,7 +1721,7 @@ function blankLastPredicate(jp) {
   const take = parts.length >= 4 ? 2 : 1;
   const answer = stripFurigana(parts.slice(-take).join(" ").replace(/[。]$/, ""));
   const stem = parts.slice(0, -take).join(" ") + " ＿＿。";
-  return { stem: stripFurigana(stem), answer };
+  return { stem, answer };
 }
 
 const JUNK_EN = /^(is |bank employee is |ladies and gentlemen|teacher is |student is |engineer is |medical doctor is |company employee is |employee of)/i;

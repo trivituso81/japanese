@@ -1,27 +1,37 @@
-/* Washi & Ink — Habit Engine v2 visual tokens.
+/* Habit Engine v2.0.5 — Golden Hour / Tokyo Midnight HUD tokens.
    Scoped to the habit shell. Legacy #view keep existing index.html styles. */
 
 :root,
 html[data-washi-theme="washi"] {
-  --washi-canvas: #faf9f6;
-  --washi-card: #ffffff;
-  --washi-hairline: #e7e5e4;
-  --washi-ink: #1c1917;
-  --washi-muted: #78716c;
-  --washi-faint: #a8a29e;
-  --washi-accent: #4338ca;
-  --washi-accent-soft: #eef2ff;
-  --washi-matcha: #059669;
-  --washi-matcha-soft: #ecfdf5;
-  --washi-hanko: #e11d48;
-  --washi-hanko-soft: #fff1f2;
+  --washi-canvas: #fbe7c6;
+  --washi-card: rgba(255, 248, 236, 0.62);
+  --washi-card-solid: #fff8ec;
+  --washi-hairline: rgba(196, 120, 48, 0.28);
+  --washi-glass-edge: rgba(255, 255, 255, 0.55);
+  --washi-ink: #2a1810;
+  --washi-muted: #8a6240;
+  --washi-faint: #c4a07a;
+  --washi-accent: #d97706;
+  --washi-accent-soft: rgba(217, 119, 6, 0.14);
+  --washi-matcha: #0f8a6a;
+  --washi-matcha-soft: rgba(16, 185, 129, 0.16);
+  --washi-jade: #10b981;
+  --washi-jade-soft: rgba(16, 185, 129, 0.18);
+  --washi-hanko: #c81e4a;
+  --washi-hanko-soft: rgba(200, 30, 74, 0.12);
   --washi-shield: #d97706;
-  --washi-shield-soft: #fffbeb;
-  --washi-shadow: 0 10px 30px rgba(28, 25, 23, 0.06);
-  --washi-shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
-  --surface-card: #ffffff;
-  --washi-ui: "Inter", "Hiragino Sans", "Noto Sans JP", ui-sans-serif, system-ui, sans-serif;
-  --washi-jp: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --washi-shield-soft: rgba(251, 191, 36, 0.22);
+  --washi-cyan: #06b6d4;
+  --washi-gold: #e8b84a;
+  --washi-crimson: #dc143c;
+  --washi-numeral: #2a1810;
+  --washi-track: rgba(42, 24, 16, 0.14);
+  --washi-shadow: 0 18px 40px rgba(180, 90, 24, 0.12);
+  --washi-shadow-sm: 0 1px 2px rgba(42, 24, 16, 0.06);
+  --surface-card: #fff8ec;
+  --washi-ui: "Outfit", "Zen Maru Gothic", "M PLUS Rounded 1c", ui-sans-serif, system-ui, sans-serif;
+  --washi-jp: "Zen Maru Gothic", "M PLUS Rounded 1c", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --washi-mincho: "Shippori Mincho", "Hiragino Mincho ProN", serif;
   --washi-radius: 16px;
   --washi-radius-sm: 12px;
   --washi-chrome: 56px;
@@ -30,30 +40,44 @@ html[data-washi-theme="washi"] {
 }
 
 html[data-washi-theme="ink"] {
-  --washi-canvas: #111317;
-  --washi-card: #1a1d24;
-  --washi-hairline: #2a2f3a;
+  --washi-canvas: #070b16;
+  --washi-card: rgba(14, 22, 40, 0.58);
+  --washi-card-solid: #101628;
+  --washi-hairline: rgba(255, 255, 255, 0.12);
+  --washi-glass-edge: rgba(255, 255, 255, 0.14);
   --washi-ink: #f5f5f4;
-  --washi-muted: #a8a29e;
-  --washi-faint: #78716c;
-  --washi-accent: #818cf8;
-  --washi-accent-soft: #1e1b4b;
+  --washi-muted: #9aa3b8;
+  --washi-faint: #6b7388;
+  --washi-accent: #22d3ee;
+  --washi-accent-soft: rgba(34, 211, 238, 0.14);
   --washi-matcha: #34d399;
-  --washi-matcha-soft: #064e3b;
+  --washi-matcha-soft: rgba(52, 211, 153, 0.16);
+  --washi-jade: #34d399;
+  --washi-jade-soft: rgba(52, 211, 153, 0.18);
   --washi-hanko: #fb7185;
-  --washi-hanko-soft: #4c0519;
+  --washi-hanko-soft: rgba(251, 113, 133, 0.14);
   --washi-shield: #fbbf24;
-  --washi-shield-soft: #451a03;
-  --washi-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-  --washi-shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.03);
-  --surface-card: #1a1d24;
+  --washi-shield-soft: rgba(251, 191, 36, 0.16);
+  --washi-cyan: #22d3ee;
+  --washi-gold: #f5c542;
+  --washi-crimson: #e11d48;
+  --washi-numeral: #f5f5f4;
+  --washi-track: rgba(255, 255, 255, 0.12);
+  --washi-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  --washi-shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.04);
+  --surface-card: #101628;
   color-scheme: dark;
 }
 
 /* ----- App chrome cutover: never show #habit-root and #view at once ----- */
 
 body.washi-shell {
-  background: var(--washi-canvas);
+  background-color: var(--washi-canvas);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 100% -10%, color-mix(in srgb, var(--washi-gold) 38%, transparent), transparent 55%),
+    radial-gradient(ellipse 70% 45% at -10% 110%, color-mix(in srgb, var(--washi-cyan) 22%, transparent), transparent 50%),
+    radial-gradient(ellipse 50% 40% at 50% 40%, color-mix(in srgb, var(--washi-crimson) 10%, transparent), transparent 70%);
+  background-attachment: fixed;
   color: var(--washi-ink);
   font-family: var(--washi-ui);
 }
@@ -104,7 +128,7 @@ body.washi-shell.washi-habit-page .tom-float {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  background: var(--washi-canvas);
+  background: transparent;
   color: var(--washi-ink);
   font-family: var(--washi-ui);
 }
@@ -154,10 +178,10 @@ body.washi-play #habit-root {
 }
 
 .washi-brand .washi-mark {
-  font-family: var(--washi-jp);
+  font-family: var(--washi-mincho);
   font-weight: 700;
   font-size: 15px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
   color: var(--washi-ink);
 }
 
@@ -314,12 +338,15 @@ body.washi-play #habit-root {
 
 #habit-companion {
   display: none;
+  position: relative;
   background: var(--washi-card);
-  border: 1px solid var(--washi-hairline);
-  border-radius: var(--washi-radius);
+  border: 1px solid var(--washi-glass-edge);
+  border-radius: 6px 22px 22px 22px;
   box-shadow: var(--washi-shadow);
-  padding: 18px 18px 20px;
+  padding: 28px 18px 20px;
   color: var(--washi-ink);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
 }
 
 #habit-companion .washi-companion-title {
@@ -420,21 +447,42 @@ body.washi-play #habit-root {
 
 .washi-hero {
   background: var(--washi-card);
-  border: 1px solid var(--washi-hairline);
+  border: 1px solid var(--washi-glass-edge);
   border-radius: 20px;
   box-shadow: var(--washi-shadow);
   padding: 28px 96px 24px 24px;
   position: relative;
   overflow: hidden;
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+
+.washi-hero::before,
+#habit-drill .hd-stage-clear::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image: radial-gradient(circle, var(--washi-ink) 0.55px, transparent 0.65px);
+  background-size: 5px 5px;
+  mix-blend-mode: multiply;
+}
+
+html[data-washi-theme="ink"] .washi-hero::before,
+html[data-washi-theme="ink"] #habit-drill .hd-stage-clear::before {
+  opacity: 0.28;
+  mix-blend-mode: screen;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0.5px, transparent 0.65px);
 }
 
 .washi-hero h2 {
-  font-family: var(--washi-jp);
+  font-family: var(--washi-mincho);
   font-size: 28px;
   font-weight: 700;
   line-height: 1.35;
   margin: 0 0 8px;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.02em;
 }
 
 .washi-hero p.lead {
@@ -502,7 +550,7 @@ html[data-washi-theme="ink"] #habit-run-full {
   width: 14px;
   height: 14px;
   border-radius: 4px;
-  background: var(--washi-hairline);
+  background: var(--washi-track);
   display: block;
 }
 
@@ -523,11 +571,14 @@ html[data-washi-theme="ink"] #habit-run-full {
 
 .washi-chip {
   font-size: 12px;
-  font-weight: 600;
-  padding: 6px 10px;
-  border-radius: 999px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 4px;
   background: var(--washi-accent-soft);
   color: var(--washi-accent);
+  transform: skewX(-12deg);
+  letter-spacing: 0.04em;
+  font-family: var(--washi-ui);
 }
 
 .washi-chip.matcha {
@@ -583,18 +634,23 @@ html[data-washi-theme="ink"] #habit-run-full {
 .washi-lesson {
   position: relative;
   background: var(--washi-card);
-  border: 1px solid var(--washi-hairline);
+  border: 1px solid var(--washi-glass-edge);
   border-radius: var(--washi-radius-sm);
   padding: 14px 14px 12px;
   min-height: 118px;
   box-shadow: var(--washi-shadow-sm);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .washi-lesson .ln {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--washi-faint);
+  color: var(--washi-numeral);
+  font-variant-numeric: tabular-nums;
 }
 
 .washi-lesson h3 {
@@ -604,6 +660,7 @@ html[data-washi-theme="ink"] #habit-run-full {
   line-height: 1.35;
   font-family: var(--washi-jp);
   line-break: strict;
+  word-break: keep-all;
 }
 
 .washi-rings {
@@ -658,16 +715,20 @@ html[data-washi-theme="ink"] #habit-run-full {
 }
 
 .hanko-seal.stamp-in {
-  animation: hanko-stamp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hankoSlam 360ms cubic-bezier(0.15, 1.45, 0.28, 1) both;
 }
 
-@keyframes hanko-stamp {
-  from {
-    transform: rotate(-8deg) scale(1.25);
+@keyframes hankoSlam {
+  0% {
+    transform: rotate(-28deg) scale(2.15);
     opacity: 0;
   }
-  to {
-    transform: rotate(-4deg) scale(1);
+  58% {
+    transform: rotate(-8deg) scale(0.9);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-12deg) scale(1);
     opacity: 1;
   }
 }
@@ -741,8 +802,9 @@ html[data-washi-theme="ink"] #habit-run-full {
 
 .jp-drill {
   font-family: var(--washi-jp);
-  font-size: 26px;
+  font-size: clamp(1.8rem, 4.2vw, 2.35rem);
   line-height: 1.7;
+  word-break: keep-all;
 }
 
 #habit-combo-modal:not([hidden]) {
@@ -802,9 +864,27 @@ html[data-washi-theme="ink"] #habit-drill .hd-card {
   box-shadow: var(--washi-shadow);
 }
 html[data-washi-theme="ink"] #habit-drill .hd-btn {
-  background: var(--washi-canvas);
+  background: color-mix(in srgb, var(--washi-card-solid) 80%, transparent);
   color: var(--washi-ink);
   border-color: var(--washi-hairline);
+}
+
+html[data-washi-theme="ink"] #habit-drill .hd-ring-time,
+html[data-washi-theme="ink"] #habit-drill .hd-progress,
+html[data-washi-theme="ink"] #habit-drill .hd-stat-n,
+html[data-washi-theme="ink"] .mnn-tc-timer strong,
+html[data-washi-theme="ink"] .washi-lesson .ln {
+  color: #f5f5f4;
+}
+
+html[data-washi-theme="ink"] #habit-drill .hd-ring-bg,
+html[data-washi-theme="ink"] .mnn-tc-ring-track {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+
+html[data-washi-theme="ink"] .washi-heatmap i,
+html[data-washi-theme="ink"] #habit-drill .hd-sprint-bar {
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .washi-signin {
@@ -999,4 +1079,94 @@ html[data-washi-theme="ink"] .cards-setup .seg .btn[aria-pressed="true"] {
   background: #111317;
   border-color: #818cf8;
   color: #F5F5F4;
+}
+
+/* ----- v2.0.5 HUD: glass, dialogue, mastery, drill motion ----- */
+
+.washi-top,
+#habit-nav {
+  background: color-mix(in srgb, var(--washi-card-solid) 72%, transparent);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+}
+
+.washi-icon-btn,
+.washi-btn.ghost,
+.washi-pill {
+  background: var(--washi-card);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#habit-companion::before {
+  content: "直人先生";
+  position: absolute;
+  top: -10px;
+  left: 14px;
+  font-family: var(--washi-mincho);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--washi-card-solid);
+  background: var(--washi-hanko);
+  padding: 3px 10px;
+  transform: skewX(-12deg);
+  border-radius: 2px;
+  z-index: 1;
+}
+
+#habit-companion .washi-kicker {
+  font-family: var(--washi-mincho);
+  letter-spacing: 0.18em;
+}
+
+.mnn-tc-speaker {
+  font-family: var(--washi-mincho);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--washi-hanko);
+  margin: 0 0 8px;
+}
+
+.mnn-tc-dialogue {
+  position: relative;
+}
+
+.mnn-tc-lesson,
+.mnn-tc-card,
+.mnn-tc-combo {
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border-color: var(--washi-glass-edge) !important;
+  word-break: keep-all;
+}
+
+.mnn-tc-lesson h4,
+.mnn-tc-jp,
+.mnn-tc-check span,
+#habit-lesson-grid,
+.mnn-tc-lessons {
+  word-break: keep-all;
+}
+
+.mnn-tc-ln {
+  color: var(--washi-numeral) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.mnn-tc-badge,
+.hd-badge {
+  transform: skewX(-12deg);
+  border-radius: 4px !important;
+  font-family: var(--washi-ui);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hanko-seal.stamp-in,
+  .mnn-tc-hanko.is-on {
+    animation: none;
+  }
 }

@@ -7,7 +7,7 @@
 <!-- no-referrer: Safari (esp. home-screen) still attaches a github.io Referer
      to media requests under same-origin, and translate_tts 404s on that. -->
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#FAF9F6">
+<meta name="theme-color" content="#FBE7C6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="トム日本語">
@@ -19,8 +19,8 @@
 <link rel="manifest" href="site.webmanifest?v=20261017y">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=M+PLUS+Rounded+1c:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/design-tokens.css?v=2.0.4">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=M+PLUS+Rounded+1c:wght@400;500;700&family=Outfit:wght@400;500;600;700&family=Zen+Maru+Gothic:wght@400;500;700;900&family=Shippori+Mincho:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/design-tokens.css?v=2.0.5">
 <title>トムさんの勉強ガイド</title>
 <script>
 (function () {
@@ -3674,7 +3674,7 @@ document.addEventListener("DOMContentLoaded", function () {
   <header class="washi-top">
     <div class="washi-brand">
       <span class="washi-mark">トムさんの勉強ガイド</span>
-      <span class="washi-sub">Washi &amp; Ink</span>
+      <span class="washi-sub">Golden Hour</span>
     </div>
     <div id="habit-cycle-bar" data-habit-cycle-slot>Phase 1 · Mechanics Prep · L43</div>
     <div class="washi-top-acts">
@@ -3689,7 +3689,7 @@ document.addEventListener("DOMContentLoaded", function () {
         </svg>
       </button>
       <button type="button" class="washi-icon-btn" id="washi-theme-toggle"
-        aria-label="Toggle evening theme" title="Theme">
+        aria-label="Toggle Tokyo Midnight" title="Theme">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4"/>
@@ -3716,7 +3716,7 @@ document.addEventListener("DOMContentLoaded", function () {
     <div class="washi-split">
       <div class="washi-main">
         <section id="habit-today">
-          <p class="washi-kicker">Command deck</p>
+          <p class="washi-kicker">TODAY · HUD</p>
           <article class="washi-hero" id="habit-today-hero">
             <span class="hanko-seal" id="habit-hanko-demo" hidden aria-hidden="true">済</span>
             <h2>Today’s Run</h2>
@@ -3767,8 +3767,8 @@ document.addEventListener("DOMContentLoaded", function () {
         <section id="habit-drill"></section>
       </div>
       <aside id="habit-companion">
-        <p class="washi-kicker">Session companion</p>
-        <h2 class="washi-companion-title">Nao-san</h2>
+        <p class="washi-kicker">Dialogue</p>
+        <h2 class="washi-companion-title">直人先生</h2>
         <p>Five combo sentences for the live hour. Copy-prep arrives with Worker 4.</p>
         <div class="combo-slot">1 · empty</div>
         <div class="combo-slot">2 · empty</div>
@@ -12569,9 +12569,11 @@ function washiApplyTheme(theme) {
   document.documentElement.setAttribute("data-theme", t === "ink" ? "dark" : "light");
   try { localStorage.setItem(WASHI_THEME_KEY, t); } catch (e) {}
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", t === "ink" ? "#111317" : "#FAF9F6");
+  if (meta) meta.setAttribute("content", t === "ink" ? "#070B16" : "#FBE7C6");
   const btn = document.getElementById("washi-theme-toggle");
-  if (btn) btn.setAttribute("aria-label", t === "ink" ? "Switch to washi light" : "Switch to evening ink");
+  if (btn) btn.setAttribute("aria-label", t === "ink" ? "Switch to Golden Hour" : "Switch to Tokyo Midnight");
+  const sub = document.querySelector(".washi-brand .washi-sub");
+  if (sub) sub.textContent = t === "ink" ? "Tokyo Midnight" : "Golden Hour";
 }
 
 function washiReadTab() {
@@ -13003,6 +13005,6 @@ function wireBotnavScroll() {
   });
 }
 </script>
-<script type="module" src="./js/app.js?v=2.0.4"></script>
+<script type="module" src="./js/app.js?v=2.0.5"></script>
 </body>
 </html>
