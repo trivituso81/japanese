@@ -23,6 +23,7 @@ import {
   setSoundEnabled,
   isSoundEnabled
 } from "./audio-feedback.js";
+import { parseFuriganaParts } from "./content-adapter.js";
 
 export const DRILL_MOUNT_ID = "habit-drill";
 export const SPOKEN_LIMIT_MS = 8000;
@@ -38,7 +39,6 @@ export const FSRS_GRADES = Object.freeze([
 ]);
 
 const STYLE_ID = "habit-drill-css";
-const FURI_RE = /([\u4e00-\u9fff々〆ヶ]+)\{([^}]+)\}/g;
 
 let mountEl = null;
 let session = null;
@@ -77,17 +77,7 @@ function currentLessonFallback() {
 }
 
 export function parseFuriParts(jp) {
-  const parts = [];
-  const s = String(jp == null ? "" : jp);
-  const re = new RegExp(FURI_RE.source, "g");
-  let last = 0, m;
-  while ((m = re.exec(s))) {
-    if (m.index > last) parts.push({ t: s.slice(last, m.index) });
-    parts.push({ k: m[1], y: m[2] });
-    last = m.index + m[0].length;
-  }
-  if (last < s.length) parts.push({ t: s.slice(last) });
-  return parts;
+  return parseFuriganaParts(jp);
 }
 
 export function speakableFromFuri(jp) {
@@ -157,45 +147,48 @@ function injectCss() {
   const css = document.createElement("style");
   css.id = STYLE_ID;
   css.textContent = `
-#habit-drill { font-family: "Hiragino Sans", "Noto Sans JP", "Outfit", sans-serif; color: #1c1917; }
-#habit-drill .hd-card { background: #fff; border: 1px solid #e7e5e4; border-radius: 16px; padding: 20px 18px 16px; box-shadow: 0 8px 24px rgba(28,25,23,.06); }
-#habit-drill .hd-kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #78716c; margin: 0 0 8px; }
+#habit-drill { font-family: "Hiragino Sans", "Noto Sans JP", "Outfit", sans-serif; color: var(--washi-ink, #1c1917); }
+#habit-drill .hd-card { background: var(--washi-card, #fff); border: 1px solid var(--washi-hairline, #e7e5e4); border-radius: 16px; padding: 20px 18px 16px; box-shadow: var(--washi-shadow, 0 8px 24px rgba(28,25,23,.06)); }
+#habit-drill .hd-kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--washi-muted, #78716c); margin: 0 0 8px; }
 #habit-drill .hd-prompt { font-size: 24px; line-height: 1.7; margin: 0 0 14px; }
 #habit-drill .hd-en { font-size: 18px; line-height: 1.5; margin: 0 0 12px; }
-#habit-drill .hd-blank { display: inline-block; min-width: 3.2em; border-bottom: 2px solid #4338ca; margin: 0 .12em; }
+#habit-drill .hd-blank { display: inline-block; min-width: 3.2em; border-bottom: 2px solid var(--washi-accent, #4338ca); margin: 0 .12em; }
 #habit-drill ruby.hd-ruby { ruby-position: over; }
 #habit-drill .hd-rt-hidden { filter: blur(7px); opacity: .55; user-select: none; transition: filter 160ms, opacity 160ms; }
 #habit-drill.hd-furi-peek .hd-rt-hidden,
 #habit-drill .hd-rt-hidden.hd-rt-show { filter: none; opacity: 1; }
 #habit-drill .hd-choices, #habit-drill .hd-pool, #habit-drill .hd-grades { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#habit-drill .hd-btn { appearance: none; font: inherit; font-size: 16px; line-height: 1.4; padding: 12px 12px; border-radius: 12px; border: 1px solid #e7e5e4; background: #faf9f6; color: inherit; cursor: pointer; text-align: left; min-height: 48px; }
-#habit-drill .hd-btn:hover { border-color: #4338ca; }
-#habit-drill .hd-btn[aria-pressed="true"] { outline: 2px solid #4338ca; background: #eef2ff; }
-#habit-drill .hd-btn.hd-correct { background: #ecfdf5; border-color: #059669; }
-#habit-drill .hd-btn.hd-wrong { background: #fff1f2; border-color: #e11d48; }
-#habit-drill .hd-btn.hd-recommend { box-shadow: 0 0 0 2px #d97706; background: #fffbeb; }
+#habit-drill .hd-btn { appearance: none; font: inherit; font-size: 16px; line-height: 1.4; padding: 12px 12px; border-radius: 12px; border: 1px solid var(--washi-hairline, #e7e5e4); background: var(--washi-canvas, #faf9f6); color: var(--washi-ink, #1c1917); cursor: pointer; text-align: left; min-height: 48px; }
+#habit-drill .hd-btn:hover { border-color: var(--washi-accent, #4338ca); }
+#habit-drill .hd-btn[aria-pressed="true"] { outline: 2px solid var(--washi-accent, #4338ca); background: var(--washi-accent-soft, #eef2ff); }
+#habit-drill .hd-btn.hd-correct { background: var(--washi-matcha-soft, #ecfdf5); border-color: var(--washi-matcha, #059669); }
+#habit-drill .hd-btn.hd-wrong { background: var(--washi-hanko-soft, #fff1f2); border-color: var(--washi-hanko, #e11d48); }
+#habit-drill .hd-btn.hd-recommend { box-shadow: 0 0 0 2px var(--washi-shield, #d97706); background: var(--washi-shield-soft, #fffbeb); }
 #habit-drill .hd-btn:disabled { opacity: .45; cursor: default; }
-#habit-drill .hd-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 14px; line-height: 1.55; }
+#habit-drill .hd-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--washi-shield-soft, #fff7ed); border: 1px solid color-mix(in srgb, var(--washi-shield, #d97706) 28%, var(--washi-hairline, #e7e5e4)); font-size: 14px; line-height: 1.55; }
 #habit-drill .hd-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 14px; }
-#habit-drill .hd-slot { min-height: 56px; border: 1.5px dashed #d6d3d1; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; background: #faf9f6; }
-#habit-drill .hd-slot.hd-star { border-color: #4338ca; background: #eef2ff; }
-#habit-drill .hd-slot.hd-anchor { border-color: #059669; }
+#habit-drill .hd-slot { min-height: 56px; border: 1px dashed var(--washi-hairline, #d6d3d1); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; background: var(--washi-canvas, #faf9f6); color: var(--washi-ink, #1c1917); }
+#habit-drill .hd-slot.hd-star { border-color: var(--washi-accent, #4338ca); background: var(--washi-accent-soft, #eef2ff); }
+#habit-drill .hd-slot.hd-anchor { border-color: var(--washi-matcha, #059669); }
 #habit-drill .hd-slot.hd-filled { border-style: solid; }
-#habit-drill .hd-slot-lab { font-size: 11px; letter-spacing: .12em; color: #78716c; }
+#habit-drill .hd-slot-lab { font-size: 11px; letter-spacing: .12em; color: var(--washi-muted, #78716c); }
 #habit-drill .hd-ring-wrap { position: relative; width: 132px; height: 132px; margin: 8px auto 16px; }
 #habit-drill .hd-ring { width: 132px; height: 132px; transform: rotate(-90deg); }
-#habit-drill .hd-ring-bg { fill: none; stroke: #e7e5e4; stroke-width: 8; }
-#habit-drill .hd-ring-fg { fill: none; stroke: #4338ca; stroke-width: 8; stroke-linecap: round; transition: stroke 120ms; }
-#habit-drill .hd-ring.hd-late .hd-ring-fg { stroke: #d97706; }
+#habit-drill .hd-ring-bg { fill: none; stroke: var(--washi-hairline, #e7e5e4); stroke-width: 8; }
+#habit-drill .hd-ring-fg { fill: none; stroke: var(--washi-accent, #4338ca); stroke-width: 8; stroke-linecap: round; transition: stroke 120ms; }
+#habit-drill .hd-ring.hd-late .hd-ring-fg { stroke: var(--washi-shield, #d97706); }
 #habit-drill .hd-ring-time { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 650; pointer-events: none; }
 #habit-drill .hd-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-#habit-drill .hd-badge { font-size: 12px; padding: 4px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; }
-#habit-drill .hd-badge.hd-plain { background: #fff1f2; color: #9f1239; }
+#habit-drill .hd-badge { font-size: 12px; padding: 4px 8px; border-radius: 999px; background: var(--washi-accent-soft, #eef2ff); color: var(--washi-accent, #3730a3); }
+#habit-drill .hd-badge.hd-plain { background: var(--washi-hanko-soft, #fff1f2); color: var(--washi-hanko, #9f1239); }
 #habit-drill .hd-wide { grid-column: 1 / -1; text-align: center; }
-#habit-drill .hd-progress { font-size: 12px; color: #78716c; margin: 0 0 8px; }
-#habit-drill .hd-sprint-bar { height: 6px; background: #e7e5e4; border-radius: 99px; overflow: hidden; margin: 0 0 12px; }
-#habit-drill .hd-sprint-bar > i { display: block; height: 100%; background: #4338ca; width: 100%; transform-origin: left; }
-#habit-drill .hd-done { text-align: center; padding: 28px 12px; }
+#habit-drill .hd-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+#habit-drill .hd-progress { font-size: 12px; color: var(--washi-muted, #78716c); margin: 0; }
+#habit-drill .hd-mute { appearance: none; font: inherit; font-size: 12px; font-weight: 650; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--washi-hairline, #e7e5e4); background: var(--washi-card, #fff); color: var(--washi-ink, #1c1917); cursor: pointer; }
+#habit-drill .hd-mute[aria-pressed="true"] { background: var(--washi-accent-soft, #eef2ff); color: var(--washi-accent, #4338ca); }
+#habit-drill .hd-sprint-bar { height: 6px; background: var(--washi-hairline, #e7e5e4); border-radius: 99px; overflow: hidden; margin: 0 0 12px; }
+#habit-drill .hd-sprint-bar > i { display: block; height: 100%; background: var(--washi-accent, #4338ca); width: 100%; transform-origin: left; }
+#habit-drill .hd-done { text-align: center; padding: 28px 12px; display: grid; gap: 12px; justify-items: center; }
 @media (prefers-reduced-motion: reduce) {
   #habit-drill .hd-rt-hidden { transition: none; }
 }
@@ -243,8 +236,17 @@ function onShortcutEvent(e) {
   return handleHotkey(e);
 }
 
+function typingTarget(el) {
+  if (!el) return false;
+  const tag = (el.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return true;
+  if (el.isContentEditable) return true;
+  return false;
+}
+
 function handleHotkey(e) {
   if (!session) return false;
+  if (typingTarget(e.target)) return false;
   const key = e.key;
   const st = session.ui;
   if (key === "f" || key === "F") {
@@ -256,7 +258,8 @@ function handleHotkey(e) {
     return true;
   }
   if (key === " " || e.code === "Space") {
-    return handleSpace();
+    handleSpace();
+    return true;
   }
   if (key >= "1" && key <= "4") {
     return handleDigit(+key);
@@ -269,6 +272,15 @@ function handleSpace() {
   const card = currentCard();
   if (!card) return false;
   const ui = session.ui;
+  const revealBtn = mountEl && mountEl.querySelector(".hd-btn.hd-wide[data-hd-reveal]");
+  if (revealBtn && ((card.itemType === "spoken_8s" && !ui.revealed) || revealBtn.getAttribute("data-hd-reveal"))) {
+    if (card.itemType === "spoken_8s" && !ui.revealed) {
+      revealSpoken();
+      return true;
+    }
+    revealBtn.click();
+    return true;
+  }
   if (card.itemType === "spoken_8s" && !ui.revealed) {
     revealSpoken();
     return true;
@@ -281,7 +293,7 @@ function handleSpace() {
     rateCard(ui.easyDisabled ? 2 : 3);
     return true;
   }
-  return false;
+  return true;
 }
 
 function handleDigit(n) {
@@ -627,7 +639,12 @@ function gradesHtml(ui) {
 }
 
 function progressHtml() {
-  return `<p class="hd-progress">${session.index + 1} / ${session.cards.length}</p>`;
+  const muted = !isSoundEnabled();
+  return `<div class="hd-toolbar">
+    <p class="hd-progress">${session.index + 1} / ${session.cards.length}</p>
+    <button type="button" class="hd-mute" data-hd-mute="1" aria-pressed="${muted ? "true" : "false"}"
+      aria-label="${muted ? "Unmute sound effects" : "Mute sound effects"}">${muted ? "SFX off" : "SFX on"}</button>
+  </div>`;
 }
 
 function paintCloze(card, ui) {
@@ -752,10 +769,11 @@ function paintSprint(card, ui) {
 }
 
 function paintDone() {
-  const ok = session.results.filter(r => r.correct || (r.rating && r.rating >= 3)).length;
+  const n = session.results.length;
   return `<div class="hd-done">
     <p class="hd-kicker">Run complete</p>
-    <p class="hd-prompt">${ok} rated · ${session.results.length} cards</p>
+    <p class="hd-prompt">${n} rated · ${n} cards</p>
+    <button type="button" class="hd-btn hd-wide" data-hd-back-today>Back to Today</button>
   </div>`;
 }
 
@@ -850,6 +868,38 @@ function wire() {
   mountEl.querySelectorAll("ruby.hd-ruby").forEach(ruby => {
     ruby.addEventListener("click", () => peekFurigana());
   });
+  const muteBtn = mountEl.querySelector("[data-hd-mute]");
+  if (muteBtn) muteBtn.addEventListener("click", () => toggleDrillMute());
+  const back = mountEl.querySelector("[data-hd-back-today]");
+  if (back) back.addEventListener("click", () => goBackToToday());
+}
+
+function toggleDrillMute() {
+  const next = !isSoundEnabled();
+  setSoundEnabled(next);
+  try {
+    window.dispatchEvent(new CustomEvent("mnn:habit-sfx", { detail: { enabled: next } }));
+  } catch (e) {}
+  const btn = mountEl && mountEl.querySelector("[data-hd-mute]");
+  if (btn) {
+    btn.setAttribute("aria-pressed", next ? "false" : "true");
+    btn.setAttribute("aria-label", next ? "Mute sound effects" : "Unmute sound effects");
+    btn.textContent = next ? "SFX on" : "SFX off";
+  }
+  const top = document.getElementById("washi-sfx-toggle");
+  if (top) {
+    top.setAttribute("aria-pressed", next ? "false" : "true");
+    top.setAttribute("aria-label", next ? "Mute sound effects" : "Unmute sound effects");
+    top.title = next ? "SFX on" : "SFX off";
+  }
+}
+
+function goBackToToday() {
+  if (typeof window.goto === "function") {
+    window.goto("#/today");
+    return;
+  }
+  location.hash = "#/today";
 }
 
 export const DEMO_QUEUE = Object.freeze([

@@ -21,6 +21,7 @@ import {
   setHabitConfig,
   waitForFirebase
 } from "./firebase-store.js";
+import { toRuby } from "./content-adapter.js";
 
 /** Contract mounts — duplicated so this module never circular-imports app.js. */
 const HABIT_MOUNT_IDS = Object.freeze({
@@ -124,8 +125,7 @@ function esc(value) {
 }
 
 function furigana(src) {
-  return esc(src).replace(/([^\s{]+)\{([^}]+)\}/g, (_, kan, kana) =>
-    `<ruby>${kan}<rt>${esc(kana)}</rt></ruby>`);
+  return toRuby(src);
 }
 
 function nowIso() {
@@ -1178,7 +1178,7 @@ function spokenListMarkup(mastery) {
     const on = p.verifiedWithTutor;
     return `<label class="mnn-tc-check">
       <input type="checkbox" data-spoken-toggle="${esc(p.patternId)}" ${on ? "checked" : ""}>
-      <span>${esc(p.label)}</span>
+      <span>${furigana(p.label)}</span>
       ${on ? `<time datetime="${esc(p.verifiedAtIso || "")}">済</time>` : ""}
     </label>`;
   }).join("");
@@ -1294,9 +1294,26 @@ function companionMarkup(cfg, mastery, cycle) {
   </div>`;
 }
 
+function phaseSwitcherMarkup(cfg) {
+  const phase = cfg.cyclePhase || phaseFromDay(cfg.cycleDay || 1);
+  const items = [
+    { phase: CYCLE_PHASES.P1, day: 1, label: "Mechanics Prep" },
+    { phase: CYCLE_PHASES.S1, day: 7, label: "Session 1 Live" },
+    { phase: CYCLE_PHASES.P2, day: 8, label: "Synthesis & Traps" },
+    { phase: CYCLE_PHASES.S2, day: 14, label: "Session 2 Live" }
+  ];
+  return `<div class="mnn-tc-phases" role="tablist" aria-label="14-day cycle phase">
+    ${items.map(it => {
+      const on = it.phase === phase;
+      return `<button type="button" class="mnn-tc-phase${on ? " is-on" : ""}" data-action="set-phase" data-day="${it.day}" aria-pressed="${on ? "true" : "false"}">${esc(it.label)}</button>`;
+    }).join("")}
+  </div>`;
+}
+
 function naoMarkup(cfg, mastery, cycle, radar) {
   return `<div class="mnn-tc-nao" data-lesson-id="${cfg.currentLesson}">
     ${cycleBarMarkup(cfg)}
+    ${phaseSwitcherMarkup(cfg)}
     <section class="mnn-tc-card mnn-tc-current">
       <p class="mnn-tc-kicker">Current lesson</p>
       <h3>L${String(cfg.currentLesson).padStart(2, "0")} ${esc(getLesson(cfg.currentLesson)?.title || "")}</h3>
@@ -1358,63 +1375,64 @@ function injectStyles() {
   const css = document.createElement("style");
   css.id = STYLE_ID;
   css.textContent = `
-.mnn-tc-nao,.mnn-tc-companion,.mnn-tc-lessons{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#1c1917;padding:12px;display:grid;gap:16px}
-.mnn-tc-kicker{margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#57534e}
-.mnn-tc-nao h3,.mnn-tc-companion h3,.mnn-tc-lessons h3,.mnn-tc-nao h4{margin:4px 0 8px;font-size:18px}
-.mnn-tc-hint,.mnn-tc-meta,.mnn-tc-en{color:#57534e;font-size:13px;line-height:1.5}
-.mnn-tc-card,.mnn-tc-combo,.mnn-tc-lesson{background:#fff;border:1px solid #E7E5E4;border-radius:16px;padding:14px;box-shadow:0 8px 24px rgba(28,25,23,.04)}
+.mnn-tc-nao,.mnn-tc-companion,.mnn-tc-lessons{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:var(--washi-ink,#1c1917);padding:12px;display:grid;gap:16px}
+.mnn-tc-kicker{margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--washi-muted,#57534e)}
+.mnn-tc-nao h3,.mnn-tc-companion h3,.mnn-tc-lessons h3,.mnn-tc-nao h4,.mnn-tc-companion h4{margin:4px 0 8px;font-size:18px;color:var(--washi-ink,#1c1917)}
+.mnn-tc-hint,.mnn-tc-meta,.mnn-tc-en{color:var(--washi-muted,#57534e);font-size:13px;line-height:1.5}
+.mnn-tc-card,.mnn-tc-combo,.mnn-tc-lesson{background:var(--washi-card,#fff);border:1px solid var(--washi-hairline,#E7E5E4);border-radius:16px;padding:14px;box-shadow:var(--washi-shadow,0 8px 24px rgba(28,25,23,.04));color:var(--washi-ink,#1c1917)}
 .mnn-tc-cycle{display:grid;gap:8px}
 .mnn-tc-ticks{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;list-style:none;margin:0;padding:0}
-.mnn-tc-tick{height:8px;border-radius:99px;background:#E7E5E4}
-.mnn-tc-tick-p1_mechanics.is-done,.mnn-tc-tick-p1_mechanics.is-current{background:${INDIGO}}
-.mnn-tc-tick-s1_live.is-done,.mnn-tc-tick-s1_live.is-current{background:${AMBER}}
-.mnn-tc-tick-p2_synthesis.is-done,.mnn-tc-tick-p2_synthesis.is-current{background:${MATCHA}}
-.mnn-tc-tick-s2_live.is-done,.mnn-tc-tick-s2_live.is-current{background:${VERMILION}}
+.mnn-tc-tick{height:8px;border-radius:99px;background:var(--washi-hairline,#E7E5E4)}
+.mnn-tc-tick-p1_mechanics.is-done,.mnn-tc-tick-p1_mechanics.is-current{background:var(--washi-accent,${INDIGO})}
+.mnn-tc-tick-s1_live.is-done,.mnn-tc-tick-s1_live.is-current{background:var(--washi-shield,${AMBER})}
+.mnn-tc-tick-p2_synthesis.is-done,.mnn-tc-tick-p2_synthesis.is-current{background:var(--washi-matcha,${MATCHA})}
+.mnn-tc-tick-s2_live.is-done,.mnn-tc-tick-s2_live.is-current{background:var(--washi-hanko,${VERMILION})}
 .mnn-tc-tick.is-current{transform:scaleY(1.6)}
 .mnn-tc-rings{display:flex;align-items:center;gap:10px;position:relative;flex-wrap:nowrap}
 .mnn-tc-ring{width:48px;height:48px}
-.mnn-tc-ring-track{stroke:#E7E5E4}
+.mnn-tc-ring-track{stroke:var(--washi-hairline,#E7E5E4)}
 .mnn-tc-ring-wrap{display:grid;justify-items:center;gap:2px}
-.mnn-tc-ring-label{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:#57534e}
-.mnn-tc-hanko{width:36px;height:36px;border:2px solid ${VERMILION};border-radius:50%;color:${VERMILION};display:none;place-items:center;font-family:"Noto Serif JP",serif;font-weight:700}
+.mnn-tc-ring-label{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--washi-muted,#57534e)}
+.mnn-tc-hanko{width:36px;height:36px;border:2px solid var(--washi-hanko,${VERMILION});border-radius:50%;color:var(--washi-hanko,${VERMILION});display:none;place-items:center;font-family:"Noto Serif JP",serif;font-weight:700}
 .mnn-tc-hanko.is-on{display:grid;animation:mnn-tc-hanko 220ms cubic-bezier(0.22,1,0.36,1) both}
 @keyframes mnn-tc-hanko{from{transform:scale(1.35)}to{transform:scale(1)}}
-.mnn-tc-check{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:14px}
-.mnn-tc-check time{margin-left:auto;color:${VERMILION};font-size:12px}
-.mnn-tc-btn{appearance:none;border:1px solid #E7E5E4;background:#fff;border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
-.mnn-tc-btn-primary{background:${INDIGO};color:#fff;border-color:${INDIGO}}
+.mnn-tc-check{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:14px;color:var(--washi-ink,#1c1917)}
+.mnn-tc-check time{margin-left:auto;color:var(--washi-hanko,${VERMILION});font-size:12px}
+.mnn-tc-btn{appearance:none;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
+.mnn-tc-btn-primary{background:var(--washi-accent,${INDIGO});color:#fff;border-color:var(--washi-accent,${INDIGO})}
 .mnn-tc-btn:disabled{opacity:.5;cursor:not-allowed}
 .mnn-tc-pills{display:flex;flex-wrap:wrap;gap:8px}
-.mnn-tc-pill{appearance:none;border:1px solid #E7E5E4;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;cursor:pointer}
-.mnn-tc-pill.is-on{background:${MATCHA};color:#fff;border-color:${MATCHA}}
+.mnn-tc-pill{appearance:none;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border-radius:999px;padding:6px 12px;font:inherit;cursor:pointer}
+.mnn-tc-pill.is-on{background:var(--washi-matcha,${MATCHA});color:#fff;border-color:var(--washi-matcha,${MATCHA})}
 .mnn-tc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .mnn-tc-lesson.is-hidden{display:none}
-.mnn-tc-ln{font-size:12px;color:${INDIGO};font-weight:600}
-.mnn-tc-gap{color:${AMBER};font-size:12px;margin:8px 0 0}
-.mnn-tc-seal{color:${VERMILION};font-size:12px;margin:8px 0 0}
-.mnn-tc-switch{display:flex;align-items:center;gap:8px}
-.mnn-tc-brief{white-space:pre-wrap;background:#FAF9F6;border-radius:12px;padding:10px;font-size:12px}
+.mnn-tc-ln{font-size:12px;color:var(--washi-accent,${INDIGO});font-weight:600}
+.mnn-tc-gap{color:var(--washi-shield,${AMBER});font-size:12px;margin:8px 0 0}
+.mnn-tc-seal{color:var(--washi-hanko,${VERMILION});font-size:12px;margin:8px 0 0}
+.mnn-tc-switch{display:flex;align-items:center;gap:8px;color:var(--washi-ink,#1c1917)}
+.mnn-tc-brief{white-space:pre-wrap;background:var(--washi-canvas,#FAF9F6);color:var(--washi-ink,#1c1917);border-radius:12px;padding:10px;font-size:12px}
 .mnn-tc-combos,.mnn-tc-spoken{display:grid;gap:8px}
 .mnn-tc-combos-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
-.mnn-tc-jp{font-size:20px;line-height:1.7;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;margin:6px 0}
-.mnn-tc-empty{color:#78716c;font-size:13px}
+.mnn-tc-jp{font-size:20px;line-height:1.7;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;margin:6px 0;color:var(--washi-ink,#1c1917)}
+.mnn-tc-empty{color:var(--washi-muted,#78716c);font-size:13px}
 .mnn-tc-modal{position:fixed;inset:0;background:rgba(17,19,23,.45);display:grid;place-items:center;z-index:80;padding:16px}
-.mnn-tc-modal-card{background:#fff;border-radius:20px;max-width:520px;width:100%;padding:18px;display:grid;gap:10px;box-shadow:0 24px 60px rgba(17,19,23,.25)}
+.mnn-tc-modal-card{background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border-radius:20px;max-width:520px;width:100%;padding:18px;display:grid;gap:10px;box-shadow:var(--washi-shadow,0 24px 60px rgba(17,19,23,.25));border:1px solid var(--washi-hairline,#E7E5E4)}
 .mnn-tc-modal-card header{display:flex;gap:12px;align-items:flex-start}
-.mnn-tc-modal-card textarea{width:100%;border:1px solid #E7E5E4;border-radius:12px;padding:8px;font:inherit}
+.mnn-tc-modal-card textarea{width:100%;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-canvas,#fff);color:var(--washi-ink,#1c1917);border-radius:12px;padding:8px;font:inherit}
 .mnn-tc-modal-card footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.mnn-tc-timer{display:grid;justify-items:center;position:relative}
-.mnn-tc-timer .mnn-tc-ring-arc{stroke:${INDIGO}}
+.mnn-tc-timer{position:relative;width:56px;height:56px;flex:none}
+.mnn-tc-timer .mnn-tc-ring{position:absolute;inset:0;width:56px;height:56px}
+.mnn-tc-timer .mnn-tc-ring-arc{stroke:var(--washi-accent,${INDIGO})}
+.mnn-tc-timer strong{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;margin:0;font-size:11px;font-variant-numeric:tabular-nums;line-height:1;pointer-events:none;color:var(--washi-ink,#1c1917)}
 .mnn-tc-sr{position:absolute;width:0;height:0;overflow:hidden}
-.mnn-tc-icon{border:0;background:none;font-size:24px;cursor:pointer;line-height:1}
-.mnn-tc-timeout .mnn-tc-timer strong{color:${AMBER}}
+.mnn-tc-icon{border:0;background:none;font-size:24px;cursor:pointer;line-height:1;color:var(--washi-ink,#1c1917)}
+.mnn-tc-timeout .mnn-tc-timer strong{color:var(--washi-shield,${AMBER})}
+.mnn-tc-phases{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mnn-tc-phase{appearance:none;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-card,#fff);color:var(--washi-muted,#78716c);border-radius:12px;padding:10px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer;text-align:left}
+.mnn-tc-phase.is-on{border-color:var(--washi-accent,${INDIGO});color:var(--washi-accent,${INDIGO});background:var(--washi-accent-soft,#eef2ff)}
 #habit-combo-modal[hidden]{display:none !important}
-@media (prefers-color-scheme:dark){
-  .mnn-tc-nao,.mnn-tc-companion,.mnn-tc-lessons{color:#f5f5f4}
-  .mnn-tc-card,.mnn-tc-combo,.mnn-tc-lesson,.mnn-tc-modal-card,.mnn-tc-btn,.mnn-tc-pill{background:#1A1D24;border-color:#2A2F3A;color:#f5f5f4}
-  .mnn-tc-brief{background:#111317}
-  .mnn-tc-ring-track{stroke:#2A2F3A}
-}
+html[data-washi-theme="ink"] .mnn-tc-btn-primary{color:#111317}
+html[data-washi-theme="ink"] .mnn-tc-pill.is-on{color:#111317}
 `;
   document.head.appendChild(css);
 }
@@ -1544,6 +1562,10 @@ async function onRootClick(ev) {
     startDictation(modal && modal.querySelector("[data-combo-jp]"));
   } else if (name === "advance-lesson") {
     await advanceToNextLesson();
+  } else if (name === "set-phase") {
+    const day = Number(action.getAttribute("data-day"));
+    await setCycleDay(day);
+    await refreshAll();
   }
 }
 

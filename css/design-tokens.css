@@ -109,7 +109,8 @@ body.washi-shell.washi-habit-page .tom-float {
 
 #habit-root h1,
 #habit-root h2,
-#habit-root h3 {
+#habit-root h3,
+#habit-root h4 {
   color: var(--washi-ink);
   font-family: inherit;
 }
@@ -329,9 +330,13 @@ body.washi-play #habit-root {
   color: var(--washi-muted) !important;
 }
 
-#habit-root[data-habit-tab="nao"] #habit-companion,
-#habit-root[data-habit-tab="today"] #habit-companion {
+#habit-root[data-habit-tab="today"] #habit-companion,
+#habit-root[data-habit-tab="drill"] #habit-companion {
   display: block;
+}
+
+#habit-root[data-habit-tab="nao"] #habit-companion {
+  display: none !important;
 }
 
 /* Wide / unfolded: drill or lessons left, Nao-san companion right */
@@ -382,8 +387,21 @@ body.washi-play #habit-root {
     top: calc(var(--washi-chrome) + 60px);
   }
 
+  #habit-root[data-habit-tab="today"] #habit-companion,
+  #habit-root[data-habit-tab="drill"] #habit-companion {
+    display: block;
+  }
+
+  #habit-root[data-habit-tab="nao"] .washi-split,
+  #habit-root[data-habit-tab="lessons"] .washi-split,
+  #habit-root[data-habit-tab="reference"] .washi-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #habit-root[data-habit-tab="nao"] #habit-companion,
+  #habit-root[data-habit-tab="lessons"] #habit-companion,
   #habit-root[data-habit-tab="reference"] #habit-companion {
-    display: none;
+    display: none !important;
   }
 }
 
@@ -451,6 +469,13 @@ body.washi-play #habit-root {
 
 html[data-washi-theme="washi"] .washi-btn.primary {
   color: #f8fafc;
+}
+
+html[data-washi-theme="ink"] .washi-btn.primary,
+html[data-washi-theme="ink"] #habit-run-full {
+  background: var(--washi-accent);
+  color: #111317;
+  border-color: color-mix(in srgb, var(--washi-accent) 55%, #111317);
 }
 
 .washi-btn.shield {
@@ -678,16 +703,24 @@ html[data-washi-theme="washi"] .washi-btn.primary {
   margin: 12px 0 18px;
 }
 
-.washi-phase span {
+.washi-phase span,
+.washi-phase button {
+  appearance: none;
+  font: inherit;
   border: 1px solid var(--washi-hairline);
   border-radius: 12px;
   padding: 10px 12px;
   font-size: 12px;
   font-weight: 650;
   color: var(--washi-muted);
+  background: var(--washi-card);
+  cursor: pointer;
+  text-align: left;
 }
 
-.washi-phase span[data-on="1"] {
+.washi-phase span[data-on="1"],
+.washi-phase button[data-on="1"],
+.washi-phase button[aria-pressed="true"] {
   border-color: var(--washi-accent);
   color: var(--washi-accent);
   background: var(--washi-accent-soft);
@@ -749,10 +782,7 @@ html[data-washi-theme="washi"] .washi-btn.primary {
   display: none;
 }
 #habit-cycle-bar .mnn-tc-day {
-  margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--washi-muted);
+  display: none;
 }
 #habit-cycle-bar .mnn-tc-ticks {
   margin: 0;
@@ -772,4 +802,100 @@ html[data-washi-theme="ink"] #habit-drill .hd-btn {
   background: var(--washi-canvas);
   color: var(--washi-ink);
   border-color: var(--washi-hairline);
+}
+
+.washi-signin {
+  font-size: 13px;
+  min-height: 36px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+#washi-sfx-toggle[aria-pressed="true"] {
+  color: var(--washi-accent);
+  border-color: var(--washi-accent);
+}
+
+@media (max-width: 640px) {
+  .washi-signin {
+    font-size: 11px;
+    padding: 0 8px;
+  }
+}
+
+/* Reference home: do not crush lesson/kanji/verb cards into 30px bars.
+   Hairline + diffused shadow instead of Neo-Brutalist ink outlines. */
+body.washi-shell.washi-reference-page[data-view="dash"] .wrap {
+  min-height: 0;
+  height: auto;
+  display: block;
+}
+
+body.washi-shell.washi-reference-page[data-view="dash"] #view {
+  display: block;
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+}
+
+body.washi-shell.washi-reference-page .home-landing {
+  flex: none;
+  min-height: 0;
+  height: auto;
+  overflow: visible;
+}
+
+body.washi-shell.washi-reference-page .home-lesson-frame,
+body.washi-shell.washi-reference-page .home-lesson-stats,
+body.washi-shell.washi-reference-page .home-track-stats,
+body.washi-shell.washi-reference-page .ltile,
+body.washi-shell.washi-reference-page .home-track-stats .stat,
+body.washi-shell.washi-reference-page .home-track-stats .stat.kanji-home,
+body.washi-shell.washi-reference-page .home-track-stats .stat.verbs-home {
+  flex: none !important;
+  height: auto !important;
+  min-height: 0;
+  overflow: visible !important;
+  max-height: none !important;
+}
+
+body.washi-shell.washi-reference-page .home-lesson-frame {
+  border: 1px solid var(--washi-hairline);
+  box-shadow: var(--washi-shadow);
+  background: var(--washi-card);
+  color: var(--washi-ink);
+}
+
+body.washi-shell.washi-reference-page .ltile,
+body.washi-shell.washi-reference-page .home-filter .lesson-stepper,
+body.washi-shell.washi-reference-page .home-track-stats .stat,
+body.washi-shell.washi-reference-page .home-track-stats .stat.kanji-home {
+  border: 1px solid var(--washi-hairline);
+  box-shadow: var(--washi-shadow-sm);
+}
+
+body.washi-shell.washi-reference-page .ltile {
+  min-height: 140px;
+}
+
+body.washi-shell.washi-reference-page .home-track-stats .stat.kanji-home,
+body.washi-shell.washi-reference-page .home-track-stats .stat.verbs-home {
+  min-height: 168px;
+}
+
+body.washi-shell.washi-reference-page .home-track-stats .stat.kanji-home:hover,
+body.washi-shell.washi-reference-page .home-track-stats .stat.kanji-home:focus-visible {
+  box-shadow: var(--washi-shadow);
+}
+
+body.washi-shell.washi-reference-page .ltile .lt-bar,
+body.washi-shell.washi-reference-page .ltile .lt-rows .pbar,
+body.washi-shell.washi-reference-page .viz-klevels .k-home-bar {
+  border: 1px solid var(--washi-hairline);
+}
+
+body.washi-shell.washi-reference-page .home-settings-btn,
+body.washi-shell.washi-reference-page .home-auth-btn {
+  border: 1px solid var(--washi-hairline);
+  box-shadow: var(--washi-shadow-sm);
 }

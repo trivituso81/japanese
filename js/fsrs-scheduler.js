@@ -645,6 +645,7 @@ export async function buildFullRunQueue(opts = {}) {
     retrPick.chosen.map(c => decorateQueueItem(c, "retrieval")),
     microPick.chosen.map(c => decorateQueueItem(c, "micro"))
   );
+  const items = ensureFullRunMix(mixed, live, current);
 
   return {
     kind: "full_run",
@@ -653,10 +654,46 @@ export async function buildFullRunQueue(opts = {}) {
     newCardCapRemaining: remainingNewCap(cfg, now) - retrPick.newUsed - microPick.newUsed,
     newCardsInQueue: retrPick.newUsed + microPick.newUsed,
     newCardPaused: isNewCardPaused(now),
-    items: mixed,
+    items,
     retrievalCount: retrPick.chosen.length,
     microPrepCount: microPick.chosen.length
   };
+}
+
+function ensureFullRunMix(items, live, current) {
+  const out = (items || []).slice();
+  const used = new Set(out.map(c => c.cardId));
+  const reqs = [
+    { pred: c => c.itemType === "cloze" },
+    { pred: c => c.itemType === "star_scramble" },
+    { pred: c => Number(c.lessonId) >= 1 && Number(c.lessonId) < Number(current)
+      && (c.itemType === "vocab" || c.itemType === "spoken_8s") }
+  ];
+  const pool = (live || []).filter(c => c && c.cardId);
+  for (const req of reqs) {
+    if (out.some(req.pred)) continue;
+    const found = pool.find(c => req.pred(c) && !used.has(c.cardId));
+    if (!found) continue;
+    const decorated = decorateQueueItem(found, "mix");
+    let idx = -1;
+    for (let i = out.length - 1; i >= 0; i--) {
+      const card = out[i];
+      const uniqueForOther = reqs.some(r => r !== req && r.pred(card) && out.filter(r.pred).length <= 1);
+      if (!uniqueForOther) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx < 0 && out.length) idx = out.length - 1;
+    if (idx >= 0) {
+      used.delete(out[idx].cardId);
+      out[idx] = decorated;
+    } else {
+      out.push(decorated);
+    }
+    used.add(found.cardId);
+  }
+  return out;
 }
 
 export async function buildShieldRunQueue(opts = {}) {
