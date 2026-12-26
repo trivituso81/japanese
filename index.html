@@ -7,7 +7,7 @@
 <!-- no-referrer: Safari (esp. home-screen) still attaches a github.io Referer
      to media requests under same-origin, and translate_tts 404s on that. -->
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0891b2">
+<meta name="theme-color" content="#FAF9F6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="トム日本語">
@@ -19,8 +19,24 @@
 <link rel="manifest" href="site.webmanifest?v=20261017y">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=M+PLUS+Rounded+1c:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/design-tokens.css?v=2.0.2">
 <title>トムさんの勉強ガイド</title>
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("mnn-washi-theme");
+    if (!t) {
+      t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
+        ? "ink" : "washi";
+    }
+    if (t !== "ink") t = "washi";
+    document.documentElement.setAttribute("data-washi-theme", t);
+  } catch (e) {
+    document.documentElement.setAttribute("data-washi-theme", "washi");
+  }
+})();
+</script>
 <script>
 /* Bump __BUILD__ whenever study pages need a fresh fetch. Rewrites ?v= on
    every load so Safari and home-screen shells do not keep a stale copy. */
@@ -3672,6 +3688,109 @@ document.addEventListener("DOMContentLoaded", function () {
   </section>
 </main>
 
+<!-- Habit Engine v2 Washi & Ink shell. Hidden on welcome + live play so
+     #view is the only painter. Worker 1 never innerHTML-replaces #view. -->
+<div id="habit-root" hidden aria-hidden="true" data-habit-tab="today">
+  <header class="washi-top">
+    <div class="washi-brand">
+      <span class="washi-mark">トムさんの勉強ガイド</span>
+      <span class="washi-sub">Washi &amp; Ink</span>
+    </div>
+    <div id="habit-cycle-bar" data-habit-cycle-slot>Phase 1 · Mechanics Prep · L43</div>
+    <div class="washi-top-acts">
+      <button type="button" class="washi-icon-btn" id="washi-theme-toggle"
+        aria-label="Toggle evening theme" title="Theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.2 6.2 7.6 7.6M16.4 16.4l1.4 1.4M17.8 6.2 16.4 7.6M7.6 16.4 6.2 17.8"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+  <nav id="habit-nav" aria-label="Habit engine">
+    <button type="button" data-habit-tab="today" aria-current="page">
+      <span class="washi-nav-ico" aria-hidden="true">今</span>Today
+    </button>
+    <button type="button" data-habit-tab="lessons">
+      <span class="washi-nav-ico" aria-hidden="true">課</span>Lessons
+    </button>
+    <button type="button" data-habit-tab="nao">
+      <span class="washi-nav-ico" aria-hidden="true">直</span>Nao-san
+    </button>
+    <button type="button" data-habit-tab="reference">
+      <span class="washi-nav-ico" aria-hidden="true">参</span>Reference
+    </button>
+  </nav>
+  <div class="washi-stage">
+    <div class="washi-split">
+      <div class="washi-main">
+        <section id="habit-today">
+          <p class="washi-kicker">Command deck</p>
+          <article class="washi-hero" id="habit-today-hero">
+            <span class="hanko-seal" id="habit-hanko-demo" hidden aria-hidden="true">済</span>
+            <h2>Today’s Run</h2>
+            <p class="lead">Twenty minutes of interleaved recall — 60% from Lessons 1–42,
+              40% Lesson 43 micro-prep. Or keep the streak with a three-minute shield.</p>
+            <div class="washi-hero-acts">
+              <button type="button" class="washi-btn primary" id="habit-run-full">Start 20-Min Run</button>
+              <button type="button" class="washi-btn shield" id="habit-run-shield">Run 3-Min Streak Shield</button>
+              <button type="button" class="washi-btn ghost" id="habit-hanko-preview">Preview 済</button>
+            </div>
+            <div class="washi-meta-row">
+              <span class="washi-chip">L43 current</span>
+              <span class="washi-chip matcha">JLPT ring</span>
+              <span class="washi-chip hanko">Spoken 済</span>
+              <span class="washi-chip shield">Amber shield</span>
+            </div>
+            <div class="washi-heatmap" aria-label="Week consistency" id="habit-heatmap">
+              <i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="shield"></i><i></i><i></i>
+            </div>
+          </article>
+        </section>
+        <section id="habit-lessons" class="washi-panel">
+          <p class="washi-kicker">Dual mastery</p>
+          <h2>Lessons 1–50</h2>
+          <p>Matcha ring = JLPT readiness. Vermilion ring = spoken with Nao-san. Both unlock 済.</p>
+          <div class="washi-toolbar" id="habit-gap-radar" role="group" aria-label="Gap radar">
+            <button type="button" class="washi-pill" data-gap="all" aria-pressed="true">All</button>
+            <button type="button" class="washi-pill" data-gap="jlpt" aria-pressed="false">JLPT Ready</button>
+            <button type="button" class="washi-pill" data-gap="speech" aria-pressed="false">Needs Live Speech</button>
+          </div>
+          <div id="habit-lesson-grid"></div>
+        </section>
+        <section id="habit-nao" class="washi-panel">
+          <p class="washi-kicker">直人先生</p>
+          <h2>14-day Preply cycle</h2>
+          <p>Mechanics → Session 1 live → Synthesis → Session 2 live. Worker 4 fills the scratchpad.</p>
+          <div class="washi-phase" id="habit-phase-switcher">
+            <span data-on="1">Phase 1 · Mechanics</span>
+            <span>Session 1 · Live</span>
+            <span>Phase 2 · Synthesis</span>
+            <span>Session 2 · Live</span>
+          </div>
+        </section>
+        <section id="habit-reference" class="washi-panel">
+          <p class="washi-kicker">Reference</p>
+          <p>Vocabulary, grammar, kanji, and verb pills stay in the original study views below this chrome.</p>
+        </section>
+        <section id="habit-drill"></section>
+      </div>
+      <aside id="habit-companion">
+        <p class="washi-kicker">Session companion</p>
+        <h2 class="washi-companion-title">Nao-san</h2>
+        <p>Five combo sentences for the live hour. Copy-prep arrives with Worker 4.</p>
+        <div class="combo-slot">1 · empty</div>
+        <div class="combo-slot">2 · empty</div>
+        <div class="combo-slot">3 · empty</div>
+        <div class="combo-slot">4 · empty</div>
+        <div class="combo-slot">5 · empty</div>
+      </aside>
+    </div>
+  </div>
+  <div id="habit-combo-modal" hidden></div>
+</div>
+
 <footer class="foot">
   Progress saves on this device, and to your Google account when signed in.
   Keep <code>japanese-data.js</code> in the same folder as this file.
@@ -4333,6 +4452,9 @@ function bindCloudAuth() {
   cloudAuth.onAuthStateChanged(user => {
     const wasIn = !!cloudUser;
     cloudUser = user;
+    try {
+      window.dispatchEvent(new CustomEvent("mnn:auth", { detail: { user: user || null } }));
+    } catch (e) {}
     if (user) {
       let intentionalSignIn = false;
       try {
@@ -12396,6 +12518,11 @@ function route() {
   if (kc) return renderKanjiDetail(kc[1]);
   if (h === "#/kanji/resume") return resumeKanji();
   if (h === "#/kanji/drill") return kanjiDrillRoute();
+  if (window.HabitEngine && typeof window.HabitEngine.tryRoute === "function") {
+    try {
+      if (window.HabitEngine.tryRoute(h)) return;
+    } catch (e) { console.warn(e); }
+  }
   if (!m) return notFound();
   const [, kind, scope, drillFilter] = m;
   if (kind === "lesson") return renderLesson(+scope);
@@ -12404,6 +12531,208 @@ function route() {
   if (kind === "sweep") return renderDrill(scope, true);
 }
 window.addEventListener("hashchange", () => { if (!ignoreHashchange) route(); });
+
+/* ============================================================
+   Washi & Ink shell (Worker 1). Wave 3 HabitEngine.tryRoute claims
+   #/today #/mastery #/nao #/reference #/run #/run/shield.
+   #view is hidden on Today/Lessons/Nao-san/drill.
+   ============================================================ */
+const WASHI_TAB_KEY = "mnn-washi-tab";
+const WASHI_THEME_KEY = "mnn-washi-theme";
+
+function washiPlayView() {
+  const v = document.body.dataset.view || "";
+  return v === "cards-play" || v === "drill-play" || v === "kanji-play";
+}
+
+function washiWelcomeUp() {
+  const h = location.hash || "#/";
+  if (h !== "#/" && h !== "#" && h !== "") return false;
+  const view = document.getElementById("view");
+  return !!(view && view.querySelector(".welcome-gate"));
+}
+
+function washiLegacyHash(h) {
+  h = h || location.hash || "#/";
+  return /^#\/(lessons|lesson|cards|drill|sweep|resume|verbs|kanji)\b/.test(h);
+}
+
+function stampHanko(el) {
+  if (!el) return;
+  el.hidden = false;
+  el.removeAttribute("hidden");
+  el.classList.remove("stamp-in");
+  void el.offsetWidth;
+  el.classList.add("hanko-seal", "stamp-in");
+}
+window.stampHanko = stampHanko;
+
+function washiApplyTheme(theme) {
+  const t = theme === "ink" ? "ink" : "washi";
+  document.documentElement.setAttribute("data-washi-theme", t);
+  try { localStorage.setItem(WASHI_THEME_KEY, t); } catch (e) {}
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", t === "ink" ? "#111317" : "#FAF9F6");
+  const btn = document.getElementById("washi-theme-toggle");
+  if (btn) btn.setAttribute("aria-label", t === "ink" ? "Switch to washi light" : "Switch to evening ink");
+}
+
+function washiReadTab() {
+  try { return sessionStorage.getItem(WASHI_TAB_KEY) || "today"; } catch (e) { return "today"; }
+}
+
+function washiWriteTab(tab) {
+  try { sessionStorage.setItem(WASHI_TAB_KEY, tab); } catch (e) {}
+}
+
+function washiFillLessons() {
+  const grid = document.getElementById("habit-lesson-grid");
+  if (!grid || grid.getAttribute("data-washi-ready") === "1") return;
+  const lessons = (window.MNN_LEGACY && typeof window.MNN_LEGACY.getLessons === "function")
+    ? window.MNN_LEGACY.getLessons() : [];
+  const list = (lessons && lessons.length) ? lessons : Array.from({ length: 50 }, (_, i) => ({ n: i + 1, title: "Lesson " + (i + 1) }));
+  const frag = document.createDocumentFragment();
+  list.forEach(l => {
+    const n = l.n;
+    const card = document.createElement("article");
+    card.className = "washi-lesson";
+    card.dataset.lesson = String(n);
+    const title = l.title ? String(l.title) : ("Lesson " + n);
+    card.innerHTML = `<div class="ln">L${String(n).padStart(2, "0")}</div>
+      <h3>${title.replace(/[&<>]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;" }[c]))}</h3>
+      <div class="washi-rings">
+        <span class="washi-ring jlpt" title="JLPT readiness"></span>
+        <span class="washi-ring spoken" title="Spoken deployment"></span>
+        <span class="washi-ring-lab">JLPT · Spoken</span>
+      </div>`;
+    if (n === 43) {
+      const seal = document.createElement("span");
+      seal.className = "hanko-seal";
+      seal.hidden = true;
+      seal.setAttribute("aria-hidden", "true");
+      seal.textContent = "済";
+      seal.id = "habit-hanko-l43";
+      card.appendChild(seal);
+      card.querySelector(".washi-ring.jlpt").classList.add("ready");
+      card.querySelector(".washi-ring.spoken").classList.add("ready");
+    }
+    frag.appendChild(card);
+  });
+  grid.innerHTML = "";
+  grid.appendChild(frag);
+  grid.setAttribute("data-washi-ready", "1");
+}
+
+function washiSetTab(tab, opts) {
+  const root = document.getElementById("habit-root");
+  if (!root) return;
+  const allowed = { today: 1, lessons: 1, nao: 1, reference: 1, drill: 1 };
+  const next = allowed[tab] ? tab : "today";
+  root.setAttribute("data-habit-tab", next);
+  if (next !== "drill") washiWriteTab(next);
+  root.querySelectorAll("#habit-nav [data-habit-tab]").forEach(btn => {
+    if (btn.getAttribute("data-habit-tab") === next) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
+  });
+  if (opts && opts.sync) syncWashiShell();
+}
+
+function syncWashiShell() {
+  const root = document.getElementById("habit-root");
+  if (!root) return;
+  const body = document.body;
+  body.classList.remove("washi-shell", "washi-habit-page", "washi-reference-page", "washi-play");
+
+  if (washiWelcomeUp()) {
+    root.hidden = true;
+    root.setAttribute("hidden", "");
+    root.setAttribute("aria-hidden", "true");
+    return;
+  }
+
+  if (washiPlayView()) {
+    body.classList.add("washi-play");
+    root.hidden = true;
+    root.setAttribute("hidden", "");
+    root.setAttribute("aria-hidden", "true");
+    return;
+  }
+
+  if (washiLegacyHash()) {
+    washiSetTab("reference");
+  }
+
+  const tab = root.getAttribute("data-habit-tab") || washiReadTab();
+  if (tab !== root.getAttribute("data-habit-tab")) washiSetTab(tab);
+
+  body.classList.add("washi-shell");
+  if (tab === "reference") body.classList.add("washi-reference-page");
+  else body.classList.add("washi-habit-page");
+
+  root.hidden = false;
+  root.removeAttribute("hidden");
+  root.setAttribute("aria-hidden", "false");
+  washiFillLessons();
+}
+
+function wireWashiShell() {
+  if (window.__washiWired) return;
+  window.__washiWired = true;
+  const root = document.getElementById("habit-root");
+  if (!root) return;
+  washiApplyTheme(document.documentElement.getAttribute("data-washi-theme") || "washi");
+  washiSetTab(washiReadTab());
+
+  const nav = document.getElementById("habit-nav");
+  if (nav) nav.addEventListener("click", e => {
+    const btn = e.target.closest("[data-habit-tab]");
+    if (!btn) return;
+    e.preventDefault();
+    const tab = btn.getAttribute("data-habit-tab");
+    washiSetTab(tab);
+    if (tab !== "reference" && washiLegacyHash() && typeof goto === "function") {
+      goto("#/");
+      return;
+    }
+    syncWashiShell();
+  });
+
+  const themeBtn = document.getElementById("washi-theme-toggle");
+  if (themeBtn) themeBtn.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-washi-theme");
+    washiApplyTheme(cur === "ink" ? "washi" : "ink");
+  });
+
+  const preview = document.getElementById("habit-hanko-preview");
+  if (preview) preview.addEventListener("click", () => {
+    stampHanko(document.getElementById("habit-hanko-demo"));
+    stampHanko(document.getElementById("habit-hanko-l43"));
+  });
+
+  const radar = document.getElementById("habit-gap-radar");
+  if (radar) radar.addEventListener("click", e => {
+    const pill = e.target.closest("[data-gap]");
+    if (!pill) return;
+    radar.querySelectorAll("[data-gap]").forEach(p => {
+      p.setAttribute("aria-pressed", p === pill ? "true" : "false");
+    });
+  });
+
+  /* Full Run / Shield CTAs are bound in js/app.js (Wave 3). */
+}
+
+window.washiSetTab = washiSetTab;
+window.syncWashiShell = syncWashiShell;
+
+(function wrapRouteForWashi() {
+  const inner = route;
+  route = function () {
+    const result = inner.apply(this, arguments);
+    try { syncWashiShell(); } catch (e) { console.warn(e); }
+    return result;
+  };
+})();
+
 /* bfcache / browser-back can restore a painted home without re-running route;
    pull fresh numbers whenever home is showing again. After a PWA kill, the
    start_url has no hash — restore the parked round instead of the dashboard. */
@@ -12461,13 +12790,37 @@ function expectingCloudHydrateOnBoot() {
   return false;
 }
 
+/* Read-only bridge for ES modules (classic `const` is not on window).
+   Habit workers must not write legacy progress through this object. */
+window.MNN_LEGACY = {
+  getAuth: () => cloudAuth,
+  getDb: () => cloudDb,
+  getUser: () => (typeof requireCloudUser === "function" ? requireCloudUser() : cloudUser),
+  getProgress: () => S,
+  getLessons: () => (typeof LESSONS !== "undefined" ? LESSONS : []),
+  getVocab: () => (typeof VOCAB !== "undefined" ? VOCAB : {}),
+  getKanji: () => (typeof KANJI !== "undefined" ? KANJI : []),
+  getKanjiLevels: () => (typeof KANJI_LEVELS !== "undefined" ? KANJI_LEVELS : []),
+  getVerbForms: () => (typeof VERB_FORMS !== "undefined" ? VERB_FORMS : []),
+  getVerbGroups: () => (typeof VERB_GROUPS !== "undefined" ? VERB_GROUPS : {}),
+  getContent: () => (typeof CONTENT !== "undefined" ? CONTENT : {}),
+  getBooks: () => (typeof BOOKS !== "undefined" ? BOOKS : []),
+  currentLesson: () => (typeof currentLesson === "function" ? currentLesson() : null),
+  KEY,
+  AUTH_EVENT: "mnn:auth"
+};
+
 function bootApp() {
   setLoadStatus("");
   wireFurigana();
   wireBotnavScroll();
   wireKanjiKeyboard();
   wireBackupSheet();
+  if (typeof wireWashiShell === "function") wireWashiShell();
   initCloud();
+  if (window.HabitEngine && typeof window.HabitEngine.bootstrap === "function") {
+    try { window.HabitEngine.bootstrap(); } catch (e) { console.warn(e); }
+  }
   /* Empty local + returning Google session: block the Lesson-40 zeros paint
      until reconcile finishes. Painting first made fresh logins look broken. */
   if (expectingCloudHydrateOnBoot()) {
@@ -12645,5 +12998,6 @@ function wireBotnavScroll() {
   });
 }
 </script>
+<script type="module" src="./js/app.js?v=2.0.2"></script>
 </body>
 </html>

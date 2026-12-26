@@ -22,6 +22,25 @@ service cloud.firestore {
         );
 
       allow delete: if false;
+
+      /* Additive habit-engine subcollections (v2). Nested match blocks do
+         not change the parent document's progressJson/weight rules.
+         Publish this file to the Firebase console before Wave 2 writes. */
+      match /habit_meta/{docId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /fsrs_cards/{cardId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /lesson_mastery/{lessonId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /tutor_cycles/{lessonId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /daily_logs/{dateKey} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
     }
   }
 }

@@ -1,0 +1,508 @@
+/**
+ * Habit Engine v2 — Wave 3 integration.
+ *
+ * Router / keyboard-bus / bootstrap. Imports Wave 2 workers and claims
+ * reserved hashes. Does not paint over legacy play views in #view.
+ * Google OAuth + bindCloudAuth stay in index.html.
+ */
+import {
+  initFirebaseStore,
+  onAuthStateChanged,
+  FIRESTORE_PATHS,
+  DEFAULT_HABIT_CONFIG,
+  cacheGet
+} from "./firebase-store.js";
+import {
+  listFsrsSeeds,
+  getItemById,
+  rebuildInventory,
+  toDrillCard
+} from "./content-adapter.js";
+import {
+  registerInventory,
+  startRun,
+  gradeCard,
+  completeRun,
+  getTodaySummary,
+  initScheduler
+} from "./fsrs-scheduler.js";
+import { mountDrill, startSession } from "./drill-engine.js";
+import { setSoundEnabled } from "./audio-feedback.js";
+import { initTutorCompanion, onFullRunComplete } from "./tutor-companion.js";
+
+const HABIT_VERSION = "2.0.2";
+
+/** DOM ids reserved for the habit shell. */
+export const HABIT_MOUNT_IDS = Object.freeze({
+  root: "habit-root",
+  nav: "habit-nav",
+  today: "habit-today",
+  lessons: "habit-lessons",
+  nao: "habit-nao",
+  reference: "habit-reference",
+  drill: "habit-drill",
+  companion: "habit-companion",
+  comboModal: "habit-combo-modal"
+});
+
+/** Hashes this module claims. `#/lessons` stays the legacy directory. */
+export const HABIT_HASHES = Object.freeze([
+  "#/today",
+  "#/mastery",
+  "#/nao",
+  "#/reference",
+  "#/run",
+  "#/run/shield"
+]);
+
+const HASH_TAB = Object.freeze({
+  "#/today": "today",
+  "#/mastery": "lessons",
+  "#/nao": "nao",
+  "#/reference": "reference",
+  "#/run": "drill",
+  "#/run/shield": "drill"
+});
+
+const keySubscribers = [];
+let bootstrapped = false;
+let inventorySeeded = 0;
+let runBusy = false;
+let runKind = "full_run";
+let runStartedAt = 0;
+let ctasBound = false;
+
+function $(id) {
+  return document.getElementById(id);
+}
+
+function readOnlyLessons() {
+  const b = window.MNN_LEGACY;
+  return (b && typeof b.getLessons === "function") ? b.getLessons() : [];
+}
+
+function readOnlyVocab() {
+  const b = window.MNN_LEGACY;
+  return (b && typeof b.getVocab === "function") ? b.getVocab() : {};
+}
+
+function readOnlyKanji() {
+  const b = window.MNN_LEGACY;
+  return (b && typeof b.getKanji === "function") ? b.getKanji() : [];
+}
+
+function readOnlyVerbForms() {
+  const b = window.MNN_LEGACY;
+  return (b && typeof b.getVerbForms === "function") ? b.getVerbForms() : [];
+}
+
+function readOnlyContent() {
+  const b = window.MNN_LEGACY;
+  return (b && typeof b.getContent === "function") ? b.getContent() : {};
+}
+
+function derivedCurrentLesson() {
+  const b = window.MNN_LEGACY;
+  if (b && typeof b.currentLesson === "function") {
+    try { return b.currentLesson(); } catch (e) { return null; }
+  }
+  return null;
+}
+
+/**
+ * Keyboard bus. Handlers return true to consume. Skipped while a control
+ * is focused or #habit-root is still hidden (legacy 1–4 / Space stay first).
+ */
+export function onShortcut(handler) {
+  if (typeof handler !== "function") return () => {};
+  keySubscribers.push(handler);
+  return () => {
+    const i = keySubscribers.indexOf(handler);
+    if (i >= 0) keySubscribers.splice(i, 1);
+  };
+}
+
+function habitShellActive() {
+  const root = $(HABIT_MOUNT_IDS.root);
+  if (!root || root.hidden || root.getAttribute("hidden") !== null) return false;
+  return true;
+}
+
+function onKeydown(e) {
+  if (!keySubscribers.length) return;
+  if (!habitShellActive()) return;
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.target && e.target.isContentEditable) return;
+  for (const fn of keySubscribers) {
+    try {
+      if (fn(e) === true) {
+        e.preventDefault();
+        return;
+      }
+    } catch (err) {
+      console.warn("[habit] shortcut handler", err);
+    }
+  }
+}
+
+function normalizeHash(hash) {
+  const h = String(hash || location.hash || "#/");
+  if (h === "#" || h === "") return "#/";
+  return h;
+}
+
+function setHabitTab(tab) {
+  if (typeof window.washiSetTab === "function") {
+    window.washiSetTab(tab);
+    return;
+  }
+  const root = $(HABIT_MOUNT_IDS.root);
+  if (root) root.setAttribute("data-habit-tab", tab);
+}
+
+/**
+ * Unhide #habit-root on habit tabs, hide #view; reverse for Reference
+ * (legacy #view) and leave play/welcome to the Washi shell.
+ */
+function applyHabitChrome(tab) {
+  const root = $(HABIT_MOUNT_IDS.root);
+  const view = $("view");
+  if (!root) return;
+  const isRef = tab === "reference";
+  root.hidden = false;
+  root.removeAttribute("hidden");
+  root.setAttribute("aria-hidden", "false");
+  document.body.classList.add("washi-shell");
+  document.body.classList.toggle("washi-habit-page", !isRef);
+  document.body.classList.toggle("washi-reference-page", isRef);
+  document.body.classList.remove("washi-play");
+  if (view) {
+    if (isRef) {
+      view.removeAttribute("hidden");
+      view.removeAttribute("aria-hidden");
+      view.style.removeProperty("display");
+    } else {
+      /* CSS also hides #view on washi-habit-page. */
+      view.setAttribute("aria-hidden", "true");
+    }
+  }
+  if (typeof window.syncWashiShell === "function") {
+    try { window.syncWashiShell(); } catch (e) { /* shell not ready */ }
+  }
+}
+
+function paintDrillEmpty(kind, message) {
+  const drill = $(HABIT_MOUNT_IDS.drill);
+  if (!drill) return;
+  const label = kind === "shield_run" ? "Shield run" : "Full run";
+  drill.innerHTML = `<p class="washi-kicker">${label}</p>
+    <p class="jp-drill">${message}</p>
+    <p><button type="button" class="washi-btn ghost" data-habit-back-today>Back to Today</button></p>`;
+  const back = drill.querySelector("[data-habit-back-today]");
+  if (back) back.addEventListener("click", () => goHabit("#/today"));
+}
+
+function queueItemToDrill(item) {
+  if (!item) return null;
+  const id = item.cardId || item.id;
+  const full = (id && getItemById(id)) || item;
+  let drill = toDrillCard(full) || full;
+  if (!drill) return null;
+  const type = drill.itemType;
+  if (type === "vocab") drill = toDrillCard(drill) || drill;
+  if (!drill.itemType || drill.itemType === "vocab") return null;
+  const cid = drill.cardId || drill.id || id;
+  return Object.assign({}, drill, { id: drill.id || cid, cardId: cid });
+}
+
+async function finishRun(summary) {
+  const durationSeconds = Math.max(0, Math.round((Date.now() - (runStartedAt || Date.now())) / 1000));
+  const tier = runKind === "shield_run" ? "shield_run" : "full_run";
+  const cardsReviewed = (summary && Array.isArray(summary.results))
+    ? summary.results.length
+    : (summary && summary.total) || 0;
+  try {
+    await completeRun({
+      completionTier: tier,
+      cardsReviewed,
+      durationSeconds
+    });
+  } catch (e) {
+    console.warn("[habit] completeRun", e);
+  }
+  /* Shield skips the combo prompt (spec). */
+  if (tier === "full_run") {
+    try {
+      await onFullRunComplete({ runTier: "full_run" });
+    } catch (e) {
+      console.warn("[habit] onFullRunComplete", e);
+    }
+  }
+  try { await refreshTodayChrome(); } catch (e) {}
+}
+
+export async function beginHabitRun(kind) {
+  if (runBusy) return null;
+  runBusy = true;
+  const shield = kind === "shield_run" || kind === "shield";
+  runKind = shield ? "shield_run" : "full_run";
+  runStartedAt = Date.now();
+  setHabitTab("drill");
+  applyHabitChrome("drill");
+  try {
+    await waitForLegacy(12000);
+    seedInventory();
+    const session = await startRun(runKind);
+    const cards = (session && session.items ? session.items : []).map(queueItemToDrill).filter(Boolean);
+    if (!cards.length) {
+      paintDrillEmpty(
+        runKind,
+        shield
+          ? "No overdue cards — Shield has nothing to catch. A Full Run still counts today."
+          : "Queue is empty (new-card cap or inventory still loading). Try again in a moment."
+      );
+      return session;
+    }
+    mountDrill(HABIT_MOUNT_IDS.drill);
+    startSession(cards, {
+      currentLesson: (session && session.currentLesson) || DEFAULT_HABIT_CONFIG.currentLesson,
+      onGrade(rec) {
+        const id = rec && (rec.cardId || rec.id);
+        if (!id) return;
+        const rating = rec.rating;
+        try {
+          gradeCard(id, rating, { responseMs: rec.responseMs || 0 });
+        } catch (e) {
+          console.warn("[habit] gradeCard", e);
+        }
+      },
+      onComplete(summary) {
+        finishRun(summary);
+      }
+    });
+    return session;
+  } catch (e) {
+    console.warn("[habit] beginHabitRun", e);
+    paintDrillEmpty(runKind, "Could not start the run. Check the console.");
+    return null;
+  } finally {
+    runBusy = false;
+  }
+}
+
+function goHabit(dest) {
+  if (typeof window.goto === "function") {
+    window.goto(dest);
+    return;
+  }
+  if (location.hash === dest) {
+    tryRoute(dest);
+    return;
+  }
+  location.hash = dest;
+}
+
+/**
+ * Claim reserved habit hashes. Returns true so legacy route() stops.
+ * `#/` and `#/lessons` stay with the classic router.
+ */
+export function tryRoute(hash) {
+  const h = normalizeHash(hash);
+  const tab = HASH_TAB[h];
+  if (!tab) return false;
+  setHabitTab(tab);
+  applyHabitChrome(tab);
+  if (tab === "reference") {
+    const view = $("view");
+    if (view && view.querySelector(".welcome-gate") && typeof window.renderHome === "function") {
+      try { window.renderHome(); } catch (e) { /* guest home is enough */ }
+    }
+  }
+  if (h === "#/run") {
+    beginHabitRun("full_run");
+  } else if (h === "#/run/shield") {
+    beginHabitRun("shield_run");
+  }
+  return true;
+}
+
+export function getContentAdapters() {
+  return {
+    lessons: readOnlyLessons(),
+    vocab: readOnlyVocab(),
+    kanji: readOnlyKanji(),
+    verbForms: readOnlyVerbForms(),
+    content: readOnlyContent(),
+    flaggedOrDerivedLesson: derivedCurrentLesson(),
+    habitDefaultLesson: DEFAULT_HABIT_CONFIG.currentLesson
+  };
+}
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+async function waitForLegacy(ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const lessons = readOnlyLessons();
+    if (Array.isArray(lessons) && lessons.length) return true;
+    await sleep(50);
+  }
+  return false;
+}
+
+function seedInventory() {
+  try { rebuildInventory(); } catch (e) { console.warn("[habit] rebuildInventory", e); }
+  let seeds = [];
+  try { seeds = listFsrsSeeds() || []; } catch (e) { console.warn("[habit] listFsrsSeeds", e); }
+  if (seeds.length) {
+    inventorySeeded = registerInventory(seeds);
+  }
+  return inventorySeeded;
+}
+
+function applySoundPref() {
+  const cfg = cacheGet("config", DEFAULT_HABIT_CONFIG) || DEFAULT_HABIT_CONFIG;
+  if (typeof cfg.soundEffectsEnabled === "boolean") {
+    try { setSoundEnabled(cfg.soundEffectsEnabled); } catch (e) {}
+  }
+}
+
+function paintHeatmap(heat) {
+  const el = $("habit-heatmap");
+  if (!el || !heat || !Array.isArray(heat.days)) return;
+  const days = heat.days.slice(-7);
+  el.innerHTML = days.map(d => {
+    if (d.tier === "full_run") return '<i class="on"></i>';
+    if (d.tier === "shield_run") return '<i class="shield"></i>';
+    return "<i></i>";
+  }).join("");
+}
+
+async function refreshTodayChrome() {
+  let summary = null;
+  try { summary = await getTodaySummary(); } catch (e) { return; }
+  if (!summary) return;
+  const lead = document.querySelector("#habit-today-hero .lead");
+  if (lead) {
+    const n = summary.fullRunCount;
+    const s = summary.shieldRunCount;
+    lead.textContent = n
+      ? `Today’s Full Run is ${n} cards (60% L1–${Math.max(1, (summary.currentLesson || 43) - 1)} + 40% L${summary.currentLesson || 43}). Shield is ${s} overdue.`
+      : "Twenty minutes of interleaved recall, or keep the streak with a three-minute shield.";
+  }
+  const chips = document.querySelector("#habit-today-hero .washi-meta-row");
+  if (chips) {
+    const streak = summary.currentStreak || 0;
+    const paused = summary.newCardPaused ? " · new cards paused" : "";
+    chips.innerHTML = `
+      <span class="washi-chip">L${summary.currentLesson || 43} current</span>
+      <span class="washi-chip matcha">Full run ${summary.fullRunCount}</span>
+      <span class="washi-chip shield">Shield ${summary.shieldRunCount}${paused}</span>
+      <span class="washi-chip hanko">Streak ${streak}</span>`;
+  }
+  const shieldBtn = $("habit-run-shield");
+  if (shieldBtn) {
+    shieldBtn.disabled = false;
+    shieldBtn.title = summary.canShield
+      ? "3-minute overdue catch-up"
+      : "No overdue cards right now — Shield will say so if you tap it.";
+  }
+  paintHeatmap(summary.heatmap);
+}
+
+function bindRunCtas() {
+  if (ctasBound) return;
+  ctasBound = true;
+  const full = $("habit-run-full");
+  const shield = $("habit-run-shield");
+  if (full) {
+    full.addEventListener("click", e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      goHabit("#/run");
+    });
+  }
+  if (shield) {
+    shield.addEventListener("click", e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      goHabit("#/run/shield");
+    });
+  }
+  const nav = $(HABIT_MOUNT_IDS.nav);
+  if (nav) {
+    nav.addEventListener("click", e => {
+      const btn = e.target.closest("[data-habit-tab]");
+      if (!btn) return;
+      const tab = btn.getAttribute("data-habit-tab");
+      const dest = tab === "lessons" ? "#/mastery"
+        : tab === "nao" ? "#/nao"
+        : tab === "reference" ? "#/reference"
+        : "#/today";
+      /* Reference on a live legacy hash keeps that address; tryRoute not needed. */
+      if (tab === "reference" && /^#\/(lessons|lesson|cards|drill|sweep|resume|verbs|kanji)\b/.test(location.hash || "")) {
+        setHabitTab("reference");
+        applyHabitChrome("reference");
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      goHabit(dest);
+    }, true);
+  }
+}
+
+function recoverHabitHash() {
+  const h = normalizeHash(location.hash);
+  if (HASH_TAB[h]) tryRoute(h);
+}
+
+export async function bootstrap() {
+  if (bootstrapped) return window.HabitEngine;
+  bootstrapped = true;
+  window.addEventListener("keydown", onKeydown);
+  onAuthStateChanged(() => {
+    refreshTodayChrome();
+  });
+  try {
+    await initFirebaseStore();
+  } catch (e) {
+    console.warn("[habit] firebase-store init", e);
+  }
+  applySoundPref();
+  bindRunCtas();
+  await waitForLegacy(15000);
+  seedInventory();
+  try { await initScheduler(); } catch (e) { console.warn("[habit] initScheduler", e); }
+  try { await initTutorCompanion(); } catch (e) { console.warn("[habit] initTutorCompanion", e); }
+  try { await refreshTodayChrome(); } catch (e) {}
+  recoverHabitHash();
+  return window.HabitEngine;
+}
+
+const api = {
+  version: HABIT_VERSION,
+  mounts: HABIT_MOUNT_IDS,
+  hashes: HABIT_HASHES,
+  paths: FIRESTORE_PATHS,
+  defaults: DEFAULT_HABIT_CONFIG,
+  tryRoute,
+  onShortcut,
+  getContentAdapters,
+  bootstrap,
+  beginHabitRun,
+  seedInventory
+};
+
+window.HabitEngine = api;
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => { bootstrap(); });
+} else {
+  bootstrap();
+}

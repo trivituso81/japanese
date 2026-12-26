@@ -1,0 +1,775 @@
+/* Washi & Ink — Habit Engine v2 visual tokens.
+   Scoped to the habit shell. Legacy #view keep existing index.html styles. */
+
+:root,
+html[data-washi-theme="washi"] {
+  --washi-canvas: #faf9f6;
+  --washi-card: #ffffff;
+  --washi-hairline: #e7e5e4;
+  --washi-ink: #1c1917;
+  --washi-muted: #78716c;
+  --washi-faint: #a8a29e;
+  --washi-accent: #4338ca;
+  --washi-accent-soft: #eef2ff;
+  --washi-matcha: #059669;
+  --washi-matcha-soft: #ecfdf5;
+  --washi-hanko: #e11d48;
+  --washi-hanko-soft: #fff1f2;
+  --washi-shield: #d97706;
+  --washi-shield-soft: #fffbeb;
+  --washi-shadow: 0 10px 30px rgba(28, 25, 23, 0.06);
+  --washi-shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --washi-ui: "Inter", "Hiragino Sans", "Noto Sans JP", ui-sans-serif, system-ui, sans-serif;
+  --washi-jp: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --washi-radius: 16px;
+  --washi-radius-sm: 12px;
+  --washi-chrome: 56px;
+  --washi-nav: 64px;
+  color-scheme: light;
+}
+
+html[data-washi-theme="ink"] {
+  --washi-canvas: #111317;
+  --washi-card: #1a1d24;
+  --washi-hairline: #2a2f3a;
+  --washi-ink: #f5f5f4;
+  --washi-muted: #a8a29e;
+  --washi-faint: #78716c;
+  --washi-accent: #818cf8;
+  --washi-accent-soft: #1e1b4b;
+  --washi-matcha: #34d399;
+  --washi-matcha-soft: #064e3b;
+  --washi-hanko: #fb7185;
+  --washi-hanko-soft: #4c0519;
+  --washi-shield: #fbbf24;
+  --washi-shield-soft: #451a03;
+  --washi-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --washi-shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.03);
+  color-scheme: dark;
+}
+
+/* ----- App chrome cutover: never show #habit-root and #view at once ----- */
+
+body.washi-shell {
+  background: var(--washi-canvas);
+  color: var(--washi-ink);
+  font-family: var(--washi-ui);
+}
+
+body.washi-shell header.masthead,
+body.washi-shell .topnav,
+body.washi-shell .crumbs,
+body.washi-shell footer.foot,
+body.washi-shell .botnav {
+  display: none !important;
+}
+
+body.washi-shell .wrap {
+  max-width: none;
+  padding: 0;
+  min-height: 100dvh;
+  background: transparent;
+}
+
+body.washi-shell.washi-reference-page .wrap {
+  padding: 0 16px 24px;
+}
+
+body.washi-shell.washi-habit-page #view {
+  display: none !important;
+}
+
+body.washi-shell.washi-reference-page #view {
+  display: block;
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: calc(var(--washi-chrome) + 20px + env(safe-area-inset-top, 0px)) 16px calc(var(--washi-nav) + 28px + env(safe-area-inset-bottom, 0px));
+}
+
+body.washi-shell.washi-reference-page .home-brand {
+  display: none;
+}
+
+body.washi-shell.washi-reference-page .home-top {
+  padding-top: 8px;
+}
+
+body.washi-shell.washi-habit-page .tom-float {
+  display: none !important;
+}
+
+#habit-root:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--washi-canvas);
+  color: var(--washi-ink);
+  font-family: var(--washi-ui);
+}
+
+#habit-root h1,
+#habit-root h2,
+#habit-root h3 {
+  color: var(--washi-ink);
+  font-family: inherit;
+}
+
+body.washi-shell.washi-habit-page #habit-root:not([hidden]) {
+  min-height: 100dvh;
+}
+
+/* Play views (legacy #view): hide the habit chrome so drills keep the screen. */
+body.washi-play #habit-root {
+  display: none !important;
+}
+
+/* ----- Top bar ----- */
+
+.washi-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--washi-chrome);
+  padding: 8px 20px;
+  padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  background: color-mix(in srgb, var(--washi-canvas) 88%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--washi-hairline);
+}
+
+.washi-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.washi-brand .washi-mark {
+  font-family: var(--washi-jp);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: var(--washi-ink);
+}
+
+.washi-brand .washi-sub {
+  font-size: 12px;
+  color: var(--washi-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#habit-cycle-bar {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--washi-accent);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .washi-brand .washi-sub { display: none; }
+  #habit-cycle-bar {
+    flex: 0 1 auto;
+    max-width: 42%;
+    font-size: 11px;
+  }
+}
+
+.washi-top-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.washi-icon-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--washi-hairline);
+  background: var(--washi-card);
+  color: var(--washi-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--washi-shadow-sm);
+}
+
+.washi-icon-btn:hover {
+  border-color: color-mix(in srgb, var(--washi-accent) 35%, var(--washi-hairline));
+}
+
+.washi-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ----- 4-tab nav: bottom thumb-zone on mobile, segmented top on wide ----- */
+
+#habit-nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--washi-card) 92%, transparent);
+  border-top: 1px solid var(--washi-hairline);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+}
+
+#habit-nav button {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--washi-muted);
+  min-height: 52px;
+  border-radius: var(--washi-radius-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+#habit-nav button[aria-current="page"] {
+  color: var(--washi-accent);
+  background: var(--washi-accent-soft);
+}
+
+#habit-nav .washi-nav-ico {
+  font-family: var(--washi-jp);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.washi-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--washi-chrome) + 24px + env(safe-area-inset-top, 0px)) 20px calc(var(--washi-nav) + 28px + env(safe-area-inset-bottom, 0px));
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+#habit-root[data-habit-tab="reference"] .washi-stage {
+  display: none !important;
+}
+
+.washi-split {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.washi-main {
+  min-width: 0;
+  flex: 1;
+}
+
+#habit-today,
+#habit-lessons,
+#habit-nao,
+#habit-reference,
+#habit-drill {
+  display: none;
+}
+
+#habit-root[data-habit-tab="today"] #habit-today,
+#habit-root[data-habit-tab="lessons"] #habit-lessons,
+#habit-root[data-habit-tab="nao"] #habit-nao,
+#habit-root[data-habit-tab="reference"] #habit-reference,
+#habit-root[data-habit-tab="drill"] #habit-drill {
+  display: block;
+}
+
+#habit-companion {
+  display: none;
+  background: var(--washi-card);
+  border: 1px solid var(--washi-hairline);
+  border-radius: var(--washi-radius);
+  box-shadow: var(--washi-shadow);
+  padding: 18px 18px 20px;
+  color: var(--washi-ink);
+}
+
+#habit-companion .washi-companion-title {
+  font-size: 18px;
+  margin: 0 0 10px;
+  color: var(--washi-ink) !important;
+}
+
+#habit-companion p {
+  color: var(--washi-muted) !important;
+}
+
+#habit-root[data-habit-tab="nao"] #habit-companion,
+#habit-root[data-habit-tab="today"] #habit-companion {
+  display: block;
+}
+
+/* Wide / unfolded: drill or lessons left, Nao-san companion right */
+@media (min-width: 1100px) {
+  #habit-nav {
+    position: fixed;
+    top: var(--washi-chrome);
+    bottom: auto;
+    left: 0;
+    right: 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--washi-hairline);
+    max-width: none;
+    margin: 0;
+    width: 100%;
+    background: color-mix(in srgb, var(--washi-canvas) 92%, transparent);
+    padding: 8px calc((100% - min(1120px, 100% - 40px)) / 2 + 20px) 8px;
+    box-sizing: border-box;
+  }
+
+  #habit-nav button {
+    flex-direction: row;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .washi-stage {
+    padding-top: calc(var(--washi-chrome) + 64px);
+    padding-bottom: 40px;
+  }
+
+  body.washi-shell.washi-reference-page #view {
+    padding-top: calc(var(--washi-chrome) + 72px);
+    padding-bottom: 48px;
+  }
+
+  .washi-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(360px, 34vw);
+    align-items: start;
+    gap: 24px;
+  }
+
+  #habit-companion {
+    display: block;
+    position: sticky;
+    top: calc(var(--washi-chrome) + 60px);
+  }
+
+  #habit-root[data-habit-tab="reference"] #habit-companion {
+    display: none;
+  }
+}
+
+/* ----- Cards / hero ----- */
+
+.washi-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--washi-muted);
+  margin: 0 0 8px;
+}
+
+.washi-hero {
+  background: var(--washi-card);
+  border: 1px solid var(--washi-hairline);
+  border-radius: 20px;
+  box-shadow: var(--washi-shadow);
+  padding: 28px 96px 24px 24px;
+  position: relative;
+  overflow: hidden;
+}
+
+.washi-hero h2 {
+  font-family: var(--washi-jp);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0 0 8px;
+  letter-spacing: -0.02em;
+}
+
+.washi-hero p.lead {
+  margin: 0 0 22px;
+  color: var(--washi-muted);
+  font-size: 15px;
+  line-height: 1.6;
+  max-width: 46ch;
+}
+
+.washi-hero-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.washi-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-weight: 650;
+  font-size: 15px;
+  border-radius: 12px;
+  min-height: 48px;
+  padding: 0 18px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.washi-btn.primary {
+  background: var(--washi-accent);
+  color: #fff;
+}
+
+html[data-washi-theme="washi"] .washi-btn.primary {
+  color: #f8fafc;
+}
+
+.washi-btn.shield {
+  background: var(--washi-shield-soft);
+  color: var(--washi-shield);
+  border-color: color-mix(in srgb, var(--washi-shield) 28%, var(--washi-hairline));
+}
+
+.washi-btn.ghost {
+  background: transparent;
+  color: var(--washi-ink);
+  border-color: var(--washi-hairline);
+}
+
+.washi-heatmap {
+  display: flex;
+  gap: 6px;
+  margin-top: 22px;
+}
+
+.washi-heatmap i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--washi-hairline);
+  display: block;
+}
+
+.washi-heatmap i.on {
+  background: var(--washi-matcha);
+}
+
+.washi-heatmap i.shield {
+  background: var(--washi-shield);
+}
+
+.washi-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.washi-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--washi-accent-soft);
+  color: var(--washi-accent);
+}
+
+.washi-chip.matcha {
+  background: var(--washi-matcha-soft);
+  color: var(--washi-matcha);
+}
+
+.washi-chip.hanko {
+  background: var(--washi-hanko-soft);
+  color: var(--washi-hanko);
+}
+
+.washi-chip.shield {
+  background: var(--washi-shield-soft);
+  color: var(--washi-shield);
+}
+
+/* Lessons grid + dual rings */
+
+.washi-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.washi-pill {
+  appearance: none;
+  border: 1px solid var(--washi-hairline);
+  background: var(--washi-card);
+  color: var(--washi-muted);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.washi-pill[aria-pressed="true"] {
+  border-color: var(--washi-accent);
+  color: var(--washi-accent);
+  background: var(--washi-accent-soft);
+}
+
+#habit-lesson-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+}
+
+.washi-lesson {
+  position: relative;
+  background: var(--washi-card);
+  border: 1px solid var(--washi-hairline);
+  border-radius: var(--washi-radius-sm);
+  padding: 14px 14px 12px;
+  min-height: 118px;
+  box-shadow: var(--washi-shadow-sm);
+}
+
+.washi-lesson .ln {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--washi-faint);
+}
+
+.washi-lesson h3 {
+  margin: 4px 0 10px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  font-family: var(--washi-jp);
+}
+
+.washi-rings {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.washi-ring {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid var(--washi-hairline);
+  box-sizing: border-box;
+}
+
+.washi-ring.jlpt.ready {
+  border-color: var(--washi-matcha);
+  background: color-mix(in srgb, var(--washi-matcha) 18%, transparent);
+}
+
+.washi-ring.spoken.ready {
+  border-color: var(--washi-hanko);
+  background: color-mix(in srgb, var(--washi-hanko) 16%, transparent);
+}
+
+.washi-ring-lab {
+  font-size: 10px;
+  color: var(--washi-faint);
+}
+
+/* ----- Hanko 済 ceremony ----- */
+
+.hanko-seal {
+  --hanko-size: 64px;
+  width: var(--hanko-size);
+  height: var(--hanko-size);
+  border-radius: 50%;
+  border: 3px solid var(--washi-hanko);
+  color: var(--washi-hanko);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--washi-jp);
+  font-weight: 900;
+  font-size: calc(var(--hanko-size) * 0.42);
+  letter-spacing: -0.06em;
+  background: color-mix(in srgb, var(--washi-hanko) 8%, transparent);
+  transform: rotate(-12deg);
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--washi-hanko) 35%, transparent);
+}
+
+.hanko-seal.stamp-in {
+  animation: hanko-stamp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes hanko-stamp {
+  from {
+    transform: rotate(-12deg) scale(1.35);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(-12deg) scale(1);
+    opacity: 1;
+  }
+}
+
+.washi-hero .hanko-seal {
+  position: absolute;
+  right: 18px;
+  top: 18px;
+  --hanko-size: 72px;
+}
+
+.washi-lesson .hanko-seal {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  --hanko-size: 40px;
+  font-size: 15px;
+}
+
+.washi-panel h2 {
+  font-size: 22px;
+  margin: 0 0 8px;
+  letter-spacing: -0.02em;
+}
+
+.washi-panel p {
+  color: var(--washi-muted);
+  line-height: 1.6;
+  margin: 0 0 14px;
+}
+
+.washi-phase {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 12px 0 18px;
+}
+
+.washi-phase span {
+  border: 1px solid var(--washi-hairline);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--washi-muted);
+}
+
+.washi-phase span[data-on="1"] {
+  border-color: var(--washi-accent);
+  color: var(--washi-accent);
+  background: var(--washi-accent-soft);
+}
+
+.combo-slot {
+  border: 1px dashed var(--washi-hairline);
+  border-radius: 12px;
+  min-height: 44px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  color: var(--washi-faint);
+  font-size: 13px;
+}
+
+.jp-drill {
+  font-family: var(--washi-jp);
+  font-size: 26px;
+  line-height: 1.7;
+}
+
+#habit-combo-modal:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: color-mix(in srgb, var(--washi-canvas) 18%, rgba(0, 0, 0, 0.35));
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+}
+
+.washi-modal-card {
+  background: var(--washi-card);
+  border: 1px solid var(--washi-hairline);
+  border-radius: 20px 20px 12px 12px;
+  width: min(480px, 100%);
+  padding: 20px;
+  box-shadow: var(--washi-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hanko-seal.stamp-in {
+    animation: none;
+  }
+}
+
+@media (max-width: 1099px) {
+  #habit-root[data-habit-tab="reference"] #habit-companion {
+    display: none;
+  }
+}
+
+/* Wave 3: compact Worker 4 cycle bar inside the washi header. */
+#habit-cycle-bar .mnn-tc-cycle {
+  gap: 2px;
+}
+#habit-cycle-bar .mnn-tc-cycle-head {
+  display: none;
+}
+#habit-cycle-bar .mnn-tc-day {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--washi-muted);
+}
+#habit-cycle-bar .mnn-tc-ticks {
+  margin: 0;
+  padding: 0;
+}
+
+/* Worker 3 injects light drill colors; retint for Evening Ink. */
+html[data-washi-theme="ink"] #habit-drill {
+  color: var(--washi-ink);
+}
+html[data-washi-theme="ink"] #habit-drill .hd-card {
+  background: var(--washi-card);
+  border-color: var(--washi-hairline);
+  box-shadow: var(--washi-shadow);
+}
+html[data-washi-theme="ink"] #habit-drill .hd-btn {
+  background: var(--washi-canvas);
+  color: var(--washi-ink);
+  border-color: var(--washi-hairline);
+}
