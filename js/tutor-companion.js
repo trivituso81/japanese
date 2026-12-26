@@ -1395,8 +1395,9 @@ function injectStyles() {
 .mnn-tc-ring-label{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--washi-muted,#57534e)}
 .mnn-tc-hanko{width:36px;height:36px;border:2px solid var(--washi-hanko,${VERMILION});border-radius:50%;color:var(--washi-hanko,${VERMILION});display:none;place-items:center;font-family:"Noto Serif JP",serif;font-weight:700}
 .mnn-tc-hanko.is-on{display:grid;animation:mnn-tc-hanko 220ms cubic-bezier(0.22,1,0.36,1) both}
-@keyframes mnn-tc-hanko{from{transform:scale(1.35)}to{transform:scale(1)}}
+@keyframes mnn-tc-hanko{from{transform:scale(1.25) rotate(-8deg)}to{transform:scale(1) rotate(-4deg)}}
 .mnn-tc-check{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:14px;color:var(--washi-ink,#1c1917)}
+.mnn-tc-check rt{font-size:9.5px}
 .mnn-tc-check time{margin-left:auto;color:var(--washi-hanko,${VERMILION});font-size:12px}
 .mnn-tc-btn{appearance:none;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
 .mnn-tc-btn-primary{background:var(--washi-accent,${INDIGO});color:#fff;border-color:var(--washi-accent,${INDIGO})}
@@ -1406,6 +1407,7 @@ function injectStyles() {
 .mnn-tc-pill.is-on{background:var(--washi-matcha,${MATCHA});color:#fff;border-color:var(--washi-matcha,${MATCHA})}
 .mnn-tc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .mnn-tc-lesson.is-hidden{display:none}
+.mnn-tc-lesson h4,.mnn-tc-nao h3,.mnn-tc-lessons h3{line-break:strict}
 .mnn-tc-ln{font-size:12px;color:var(--washi-accent,${INDIGO});font-weight:600}
 .mnn-tc-gap{color:var(--washi-shield,${AMBER});font-size:12px;margin:8px 0 0}
 .mnn-tc-seal{color:var(--washi-hanko,${VERMILION});font-size:12px;margin:8px 0 0}
@@ -1413,17 +1415,17 @@ function injectStyles() {
 .mnn-tc-brief{white-space:pre-wrap;background:var(--washi-canvas,#FAF9F6);color:var(--washi-ink,#1c1917);border-radius:12px;padding:10px;font-size:12px}
 .mnn-tc-combos,.mnn-tc-spoken{display:grid;gap:8px}
 .mnn-tc-combos-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
-.mnn-tc-jp{font-size:20px;line-height:1.7;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;margin:6px 0;color:var(--washi-ink,#1c1917)}
+.mnn-tc-jp{font-size:20px;line-height:1.7;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;margin:6px 0;color:var(--washi-ink,#1c1917);line-break:strict}
 .mnn-tc-empty{color:var(--washi-muted,#78716c);font-size:13px}
 .mnn-tc-modal{position:fixed;inset:0;background:rgba(17,19,23,.45);display:grid;place-items:center;z-index:80;padding:16px}
 .mnn-tc-modal-card{background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border-radius:20px;max-width:520px;width:100%;padding:18px;display:grid;gap:10px;box-shadow:var(--washi-shadow,0 24px 60px rgba(17,19,23,.25));border:1px solid var(--washi-hairline,#E7E5E4)}
 .mnn-tc-modal-card header{display:flex;gap:12px;align-items:flex-start}
 .mnn-tc-modal-card textarea{width:100%;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-canvas,#fff);color:var(--washi-ink,#1c1917);border-radius:12px;padding:8px;font:inherit}
 .mnn-tc-modal-card footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.mnn-tc-timer{position:relative;width:56px;height:56px;flex:none}
-.mnn-tc-timer .mnn-tc-ring{position:absolute;inset:0;width:56px;height:56px}
+.mnn-tc-timer{position:relative;width:64px;height:64px;flex:none;padding:8px;box-sizing:border-box}
+.mnn-tc-timer .mnn-tc-ring{position:absolute;inset:8px;width:auto;height:auto}
 .mnn-tc-timer .mnn-tc-ring-arc{stroke:var(--washi-accent,${INDIGO})}
-.mnn-tc-timer strong{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;margin:0;font-size:11px;font-variant-numeric:tabular-nums;line-height:1;pointer-events:none;color:var(--washi-ink,#1c1917)}
+.mnn-tc-timer strong{position:absolute;inset:8px;display:flex;align-items:center;justify-content:center;margin:0;font-size:11px;font-variant-numeric:tabular-nums;line-height:1;pointer-events:none;color:var(--washi-ink,#1c1917)}
 .mnn-tc-sr{position:absolute;width:0;height:0;overflow:hidden}
 .mnn-tc-icon{border:0;background:none;font-size:24px;cursor:pointer;line-height:1;color:var(--washi-ink,#1c1917)}
 .mnn-tc-timeout .mnn-tc-timer strong{color:var(--washi-shield,${AMBER})}
@@ -1549,8 +1551,8 @@ async function onRootClick(ev) {
   const name = action.getAttribute("data-action");
   if (name === "copy-preply") {
     const { ok } = await copyPreplyPrepNote();
-    action.textContent = ok ? "Copied" : "Copy failed — select text on Nao-san";
-    setTimeout(() => { action.textContent = "Copy Preply Prep Note"; }, 1600);
+    action.textContent = ok ? "Copied ✓" : "Copy failed — select text on Nao-san";
+    setTimeout(() => { action.textContent = "Copy Preply Prep Note"; }, 1500);
   } else if (name === "open-combo") {
     await openComboPrompt();
   } else if (name === "close-combo") {
