@@ -3676,9 +3676,19 @@ document.addEventListener("DOMContentLoaded", function () {
       <span class="washi-mark">トムさんの勉強ガイド</span>
       <span class="washi-sub">Golden Hour</span>
     </div>
-    <div id="habit-cycle-bar" data-habit-cycle-slot>Phase 1 · Mechanics Prep · L43</div>
+    <div id="habit-cycle-bar" data-habit-cycle-slot>
+      <span id="washi-schedule-status">L43 · Day 1/14</span>
+    </div>
     <div class="washi-top-acts">
       <button type="button" class="washi-btn ghost washi-signin" id="washi-signin">Sign in to sync</button>
+      <button type="button" class="washi-icon-btn" id="washi-schedule-btn"
+        aria-label="14-day schedule" title="Schedule">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="16" rx="2"/>
+          <path d="M3 9h18M8 3v4M16 3v4"/>
+        </svg>
+      </button>
       <button type="button" class="washi-icon-btn" id="washi-sfx-toggle"
         aria-label="Mute sound effects" title="SFX on" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -7497,6 +7507,7 @@ function renderHome() {
               <button type="button" id="expshare" role="menuitem">Share</button>
               <button type="button" id="exprestore" role="menuitem">Restore progress</button>
               <button type="button" id="exppull" role="menuitem">Download from Google</button>
+              <button type="button" id="habitSchedule" role="menuitem">14-day schedule</button>
               <a href="toki/" role="menuitem">TOKI · Japanese history</a>
             </div>
           </div>
@@ -7568,6 +7579,16 @@ function renderHome() {
   document.getElementById("exprestore").addEventListener("click", () => openBackupSheet("restore"));
   const pullBtn = document.getElementById("exppull");
   if (pullBtn) pullBtn.addEventListener("click", () => forceDownloadFromGoogle());
+  const schedBtn = document.getElementById("habitSchedule");
+  if (schedBtn) {
+    schedBtn.addEventListener("click", () => {
+      settings.classList.remove("open");
+      settingsBtn.setAttribute("aria-expanded", "false");
+      if (window.HabitEngine && typeof window.HabitEngine.openScheduleSettings === "function") {
+        window.HabitEngine.openScheduleSettings();
+      }
+    });
+  }
   const homePull = document.getElementById("homePullGoogle");
   if (homePull) {
     homePull.addEventListener("click", () => {
@@ -7640,7 +7661,12 @@ function verbSub() {
 function progressBackupPayload() {
   save();
   const name = "japanese-study-" + new Date().toISOString().slice(0, 10) + ".json";
-  const text = JSON.stringify(S, null, 2);
+  const payload = JSON.parse(JSON.stringify(S));
+  try {
+    const raw = localStorage.getItem("mnn-habit-v1:config");
+    if (raw) payload.habitConfig = JSON.parse(raw);
+  } catch (e) {}
+  const text = JSON.stringify(payload, null, 2);
   return { name, text };
 }
 
@@ -7849,7 +7875,13 @@ async function forceDownloadFromGoogle() {
 }
 
 async function applyImportedProgress(incoming) {
-  const next = migrate(Object.assign(blank(), incoming));
+  const src = incoming && typeof incoming === "object" ? Object.assign({}, incoming) : incoming;
+  const habitConfig = src && (src.habitConfig || (src.habit && src.habit.config));
+  if (src) {
+    delete src.habitConfig;
+    delete src.habit;
+  }
+  const next = migrate(Object.assign(blank(), src));
   const signedIn = !!requireCloudUser();
   if (!confirm(
     `Replace the progress on this phone?\n\n` +
@@ -7860,6 +7892,14 @@ async function applyImportedProgress(incoming) {
       : `Sign in afterward so Google gets this backup too.\n`) +
     `\nThis cannot be undone.`)) return;
   S = next;
+  if (habitConfig && typeof habitConfig === "object") {
+    try {
+      const prev = JSON.parse(localStorage.getItem("mnn-habit-v1:config") || "{}");
+      const merged = Object.assign({}, prev, habitConfig);
+      localStorage.setItem("mnn-habit-v1:config", JSON.stringify(merged));
+      window.dispatchEvent(new CustomEvent("mnn:habit-restore", { detail: { config: merged } }));
+    } catch (e) {}
+  }
   /* Cancel a debounced quiet sync from save() — restore needs one verified
      force-upload, not a racing cache-only write that clears the force flag. */
   clearTimeout(cloudSyncTimer);
@@ -13005,6 +13045,6 @@ function wireBotnavScroll() {
   });
 }
 </script>
-<script type="module" src="./js/app.js?v=2.0.5"></script>
+<script type="module" src="./js/app.js?v=2.0.6"></script>
 </body>
 </html>

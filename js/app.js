@@ -11,6 +11,7 @@ import {
   FIRESTORE_PATHS,
   DEFAULT_HABIT_CONFIG,
   cacheGet,
+  getHabitConfig,
   setHabitConfig
 } from "./firebase-store.js";
 import {
@@ -32,9 +33,17 @@ import {
 } from "./fsrs-scheduler.js";
 import { mountDrill, startSession } from "./drill-engine.js";
 import { setSoundEnabled, isSoundEnabled } from "./audio-feedback.js";
-import { initTutorCompanion, onFullRunComplete } from "./tutor-companion.js";
+import { initTutorCompanion, onFullRunComplete, loadCycleConfig, saveScheduleAnchor } from "./tutor-companion.js";
+import {
+  resolveSchedule,
+  persistFields,
+  formatHeaderLine,
+  lessonRoadmap,
+  formatShortDate,
+  localDateKey
+} from "./schedule-engine.js";
 
-const HABIT_VERSION = "2.0.5";
+const HABIT_VERSION = "2.0.6";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -518,25 +527,198 @@ function paintHeatmap(heat) {
   }).join("");
 }
 
+function injectScheduleStyles() {
+  if (document.getElementById("mnn-sched-styles")) return;
+  const css = document.createElement("style");
+  css.id = "mnn-sched-styles";
+  css.textContent = `
+#habit-cycle-bar,#washi-schedule-status{cursor:pointer}
+#washi-schedule-modal[hidden]{display:none !important}
+#washi-schedule-modal{position:fixed;inset:0;z-index:90;background:rgba(17,19,23,.45);display:grid;place-items:center;padding:16px}
+.mnn-sched-card{background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border:1px solid var(--washi-hairline,#E7E5E4);border-radius:20px;max-width:440px;width:100%;padding:18px;display:grid;gap:12px;box-shadow:var(--washi-shadow,0 24px 60px rgba(17,19,23,.25))}
+.mnn-sched-card h3{margin:0;font-size:18px}
+.mnn-sched-card label{display:grid;gap:4px;font-size:13px;color:var(--washi-muted,#78716c)}
+.mnn-sched-card input{font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-canvas,#faf9f6);color:var(--washi-ink,#1c1917)}
+.mnn-sched-preview{font-size:13px;line-height:1.5;margin:0;color:var(--washi-ink,#1c1917)}
+.mnn-sched-road{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:180px;overflow:auto;font-size:12px}
+.mnn-sched-road li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--washi-hairline,#E7E5E4)}
+.mnn-sched-road li.is-current{font-weight:700;color:var(--washi-accent,#4338CA)}
+.mnn-sched-acts{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.mnn-sched-acts button{appearance:none;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
+.mnn-sched-acts .primary{background:var(--washi-accent,#4338CA);color:#fff;border-color:var(--washi-accent,#4338CA)}
+html[data-washi-theme="ink"] .mnn-sched-acts .primary{color:#111317}
+`;
+  document.head.appendChild(css);
+}
+
+function scheduleRoadList(cfg) {
+  const snap = resolveSchedule(cfg);
+  const rows = lessonRoadmap(cfg, snap.today, snap.anchorLesson, 50);
+  return rows.map(r => `<li class="${r.current ? "is-current" : ""}"><span>L${r.lessonId}</span><span>${r.rangeLabel}</span></li>`).join("");
+}
+
+function ensureScheduleModal() {
+  injectScheduleStyles();
+  let el = $("washi-schedule-modal");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "washi-schedule-modal";
+  el.hidden = true;
+  el.setAttribute("hidden", "");
+  el.innerHTML = `<form class="mnn-sched-card" id="washi-schedule-form">
+    <h3>14-day schedule</h3>
+    <p class="mnn-sched-preview" data-sched-preview></p>
+    <label>Anchor lesson (1–50)
+      <input type="number" name="anchorLesson" id="washi-anchor-lesson" min="1" max="50" step="1" required>
+    </label>
+    <label>Cycle Day 1 date
+      <input type="date" name="anchorStartDate" id="washi-anchor-start" required>
+    </label>
+    <p class="mnn-sched-preview" data-sched-offset></p>
+    <ol class="mnn-sched-road" data-sched-road></ol>
+    <div class="mnn-sched-acts">
+      <button type="button" data-sched-close>Close</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>`;
+  document.body.appendChild(el);
+  el.addEventListener("click", ev => {
+    if (ev.target === el) closeScheduleSettings();
+  });
+  const form = el.querySelector("#washi-schedule-form");
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const lesson = Number(form.anchorLesson.value);
+    const start = String(form.anchorStartDate.value || "");
+    try {
+      await saveScheduleAnchor({
+        ...persistFields({
+          anchorLesson: lesson,
+          anchorStartDate: start,
+          sprintOffsetDays: 0
+        })
+      });
+      await paintHeaderSchedule();
+      await refreshTodayChrome();
+      closeScheduleSettings();
+    } catch (e) {
+      console.warn("[habit] save schedule", e);
+    }
+  });
+  form.querySelector("[data-sched-close]").addEventListener("click", () => closeScheduleSettings());
+  const preview = () => {
+    const cfg = {
+      anchorLesson: Number(form.anchorLesson.value) || 43,
+      anchorStartDate: form.anchorStartDate.value,
+      sprintOffsetDays: 0
+    };
+    const snap = resolveSchedule(cfg);
+    const node = el.querySelector("[data-sched-preview]");
+    if (node) node.textContent = formatHeaderLine(snap);
+    const road = el.querySelector("[data-sched-road]");
+    if (road) road.innerHTML = scheduleRoadList(cfg);
+  };
+  form.anchorLesson.addEventListener("input", preview);
+  form.anchorStartDate.addEventListener("input", preview);
+  return el;
+}
+
+export async function openScheduleSettings() {
+  const el = ensureScheduleModal();
+  let cfg = {};
+  try { cfg = await loadCycleConfig(); } catch (e) { cfg = cacheGet("config", DEFAULT_HABIT_CONFIG) || {}; }
+  const snap = resolveSchedule(cfg);
+  const form = el.querySelector("#washi-schedule-form");
+  form.anchorLesson.value = snap.anchorLesson;
+  form.anchorStartDate.value = snap.anchorStartDate || localDateKey();
+  const offset = el.querySelector("[data-sched-offset]");
+  if (offset) {
+    offset.textContent = snap.sprintOffsetDays
+      ? `Consolidation has paused ${snap.sprintOffsetDays} day${snap.sprintOffsetDays === 1 ? "" : "s"}. Saving a new Day 1 clears that pause.`
+      : `Sprint offset is 0.`;
+  }
+  el.querySelector("[data-sched-preview]").textContent = formatHeaderLine(snap);
+  el.querySelector("[data-sched-road]").innerHTML = scheduleRoadList(cfg);
+  el.hidden = false;
+  el.removeAttribute("hidden");
+}
+
+export function closeScheduleSettings() {
+  const el = $("washi-schedule-modal");
+  if (!el) return;
+  el.hidden = true;
+  el.setAttribute("hidden", "");
+}
+
+async function paintHeaderSchedule() {
+  let cfg = cacheGet("config", DEFAULT_HABIT_CONFIG) || DEFAULT_HABIT_CONFIG;
+  try { cfg = await loadCycleConfig(); } catch (e) {}
+  const snap = resolveSchedule(cfg);
+  const line = formatHeaderLine(snap);
+  const status = $("washi-schedule-status");
+  const bar = $("habit-cycle-bar");
+  if (status) status.textContent = line;
+  else if (bar) bar.textContent = line;
+  if (bar) bar.title = line;
+  return snap;
+}
+
+function bindScheduleControls() {
+  const open = ev => {
+    ev.preventDefault();
+    openScheduleSettings();
+  };
+  const btn = $("washi-schedule-btn");
+  if (btn) btn.addEventListener("click", open);
+  const bar = $("habit-cycle-bar");
+  if (bar) bar.addEventListener("click", open);
+  window.addEventListener("mnn:schedule", () => {
+    paintHeaderSchedule();
+    refreshTodayChrome();
+  });
+  window.addEventListener("mnn:habit-restore", async ev => {
+    const cfg = ev && ev.detail && ev.detail.config;
+    if (cfg) {
+      try { await setHabitConfig(cfg); } catch (e) {}
+    }
+    try { await loadCycleConfig(); } catch (e) {}
+    await paintHeaderSchedule();
+    await refreshTodayChrome();
+  });
+}
+
 async function refreshTodayChrome() {
   let summary = null;
   try { summary = await getTodaySummary(); } catch (e) { return; }
   if (!summary) return;
+  let snap = null;
+  try { snap = resolveSchedule(await getHabitConfig()); } catch (e) {}
+  const lesson = (snap && snap.currentLesson) || summary.currentLesson || 43;
   const lead = document.querySelector("#habit-today-hero .lead");
   if (lead) {
     const n = summary.fullRunCount;
     const s = summary.shieldRunCount;
     const noun = n === 1 ? "card" : "cards";
-    lead.textContent = n
-      ? `Today’s Full Run is ${n} ${noun} (60% L1–${Math.max(1, (summary.currentLesson || 43) - 1)} + 40% L${summary.currentLesson || 43}). Shield is ${s} overdue.`
-      : "Twenty minutes of interleaved recall, or keep the streak with a three-minute shield.";
+    if (snap && snap.futureStart) {
+      lead.textContent = `Cycle Day 1 is ${formatShortDate(snap.anchorStartDate)} (${snap.countdownDays} day${snap.countdownDays === 1 ? "" : "s"}). Previewing Day 1 of L${lesson}.`;
+    } else {
+      lead.textContent = n
+        ? `Today’s Full Run is ${n} ${noun} (60% L1–${Math.max(1, lesson - 1)} + 40% L${lesson}). Shield is ${s} overdue.`
+        : "Twenty minutes of interleaved recall, or keep the streak with a three-minute shield.";
+    }
   }
   const chips = document.querySelector("#habit-today-hero .washi-meta-row");
   if (chips) {
     const streak = summary.currentStreak || 0;
     const paused = summary.newCardPaused ? " · new cards paused" : "";
+    const dayChip = snap
+      ? (snap.futureStart
+        ? `in ${snap.countdownDays}d`
+        : `Day ${snap.cycleDay}/14`)
+      : "";
     chips.innerHTML = `
-      <span class="washi-chip">L${summary.currentLesson || 43} current</span>
+      <span class="washi-chip">L${lesson} current</span>
+      ${dayChip ? `<span class="washi-chip">${dayChip}</span>` : ""}
       <span class="washi-chip matcha">Full run ${summary.fullRunCount}</span>
       <span class="washi-chip shield">Shield ${summary.shieldRunCount}${paused}</span>
       <span class="washi-chip hanko">Streak ${streak}</span>`;
@@ -628,10 +810,13 @@ export async function bootstrap() {
     });
   }
   bindRunCtas();
+  bindScheduleControls();
   await waitForLegacy(15000);
   seedInventory();
+  try { await loadCycleConfig(); } catch (e) { console.warn("[habit] loadCycleConfig", e); }
   try { await initScheduler(); } catch (e) { console.warn("[habit] initScheduler", e); }
   try { await initTutorCompanion(); } catch (e) { console.warn("[habit] initTutorCompanion", e); }
+  try { await paintHeaderSchedule(); } catch (e) {}
   try { await refreshTodayChrome(); } catch (e) {}
   recoverHabitHash();
   return window.HabitEngine;
@@ -648,7 +833,9 @@ const api = {
   getContentAdapters,
   bootstrap,
   beginHabitRun,
-  seedInventory
+  seedInventory,
+  openScheduleSettings,
+  closeScheduleSettings
 };
 
 window.HabitEngine = api;

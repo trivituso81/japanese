@@ -34,7 +34,13 @@ export const DEFAULT_HABIT_CONFIG = Object.freeze({
   currentStreak: 0,
   shieldDaysUsedThisMonth: 0,
   furiganaDefault: "smart_hide",
-  soundEffectsEnabled: true
+  soundEffectsEnabled: true,
+  anchorLesson: 43,
+  anchorStartDate: "",
+  sprintOffsetDays: 0,
+  cycleDay: 1,
+  frozenLesson: null,
+  frozenCycleDay: null
 });
 
 export const FIRESTORE_PATHS = Object.freeze({

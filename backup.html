@@ -102,6 +102,12 @@
       out.value = "";
       return null;
     }
+    try {
+      var obj = JSON.parse(raw);
+      var habit = localStorage.getItem("mnn-habit-v1:config");
+      if (habit) obj.habitConfig = JSON.parse(habit);
+      raw = JSON.stringify(obj, null, 2);
+    } catch (e) {}
     status.className = "status ok";
     status.textContent = "Found progress (" + raw.length.toLocaleString() + " characters). Copy or Share it now.";
     out.value = raw;
