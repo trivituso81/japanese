@@ -17,7 +17,10 @@ import {
   listFsrsSeeds,
   getItemById,
   rebuildInventory,
-  toDrillCard
+  toDrillCard,
+  listCloze,
+  listStarScrambles,
+  listVocab
 } from "./content-adapter.js";
 import {
   registerInventory,
@@ -31,7 +34,7 @@ import { mountDrill, startSession } from "./drill-engine.js";
 import { setSoundEnabled, isSoundEnabled } from "./audio-feedback.js";
 import { initTutorCompanion, onFullRunComplete } from "./tutor-companion.js";
 
-const HABIT_VERSION = "2.0.3";
+const HABIT_VERSION = "2.0.4";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -131,12 +134,19 @@ function habitShellActive() {
   return true;
 }
 
+function typingTarget(el) {
+  if (!el) return false;
+  const tag = (el.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return true;
+  if (el.isContentEditable) return true;
+  return false;
+}
+
 function onKeydown(e) {
-  if (!keySubscribers.length) return;
   if (!habitShellActive()) return;
-  const tag = (e.target && e.target.tagName) || "";
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-  if (e.target && e.target.isContentEditable) return;
+  if (typingTarget(e.target)) return;
+  if (e.code === "Space") e.preventDefault();
+  if (!keySubscribers.length) return;
   for (const fn of keySubscribers) {
     try {
       if (fn(e) === true) {
@@ -216,7 +226,72 @@ function queueItemToDrill(item) {
   if (type === "vocab") drill = toDrillCard(drill) || drill;
   if (!drill.itemType || drill.itemType === "vocab") return null;
   const cid = drill.cardId || drill.id || id;
-  return Object.assign({}, drill, { id: drill.id || cid, cardId: cid });
+  return Object.assign({}, drill, { id: drill.id || cid, cardId: cid, lessonId: drill.lessonId || item.lessonId });
+}
+
+function drillHasRuby(card) {
+  const bits = [card.answerJp, card.sentence, ...(card.fragments || [])];
+  return bits.some(s => s && (/\{[^}]+\}/.test(String(s)) || /<rt>/i.test(String(s))));
+}
+
+function replaceDisposable(list, card) {
+  if (!card) return;
+  const lesson = Number(card.lessonId);
+  let idx = list.findIndex((c, i) => {
+    if (!(c.itemType === "spoken_8s" || c.itemType === "vocab")) return false;
+    const prev = i ? Number(list[i - 1].lessonId) : null;
+    const next = i + 1 < list.length ? Number(list[i + 1].lessonId) : null;
+    return lesson !== prev && lesson !== next;
+  });
+  if (idx < 0) idx = list.findIndex(c => c.itemType === "spoken_8s" || c.itemType === "vocab");
+  if (idx >= 0) list[idx] = card;
+  else list.push(card);
+}
+
+function ensureHydratedMix(cards, currentLesson) {
+  const out = (cards || []).filter(Boolean);
+  const cur = Number(currentLesson) || 43;
+  const used = new Set(out.map(c => c.cardId || c.id));
+  const take = (fn, pred) => {
+    const pool = (typeof fn === "function" ? fn() : []) || [];
+    for (const raw of pool) {
+      const drill = queueItemToDrill(raw);
+      if (!drill) continue;
+      const id = drill.cardId || drill.id;
+      if (used.has(id)) continue;
+      if (pred && !pred(drill)) continue;
+      used.add(id);
+      return drill;
+    }
+    return null;
+  };
+  if (!out.some(c => c.itemType === "cloze")) {
+    replaceDisposable(out, take(listCloze, c => c.itemType === "cloze"));
+  }
+  if (!out.some(c => c.itemType === "star_scramble")) {
+    replaceDisposable(out, take(listStarScrambles, c => c.itemType === "star_scramble"));
+  }
+  if (!out.some(drillHasRuby)) {
+    replaceDisposable(out, take(
+      () => listVocab().filter(v => Number(v.lessonId) >= 1 && Number(v.lessonId) < cur),
+      drillHasRuby
+    ));
+  }
+  const recallAt = out.findIndex(c => c.itemType === "cloze" || c.itemType === "star_scramble");
+  if (recallAt > 0) {
+    const tmp = out[0];
+    out[0] = out[recallAt];
+    out[recallAt] = tmp;
+  }
+  if (out[1] && Number(out[0].lessonId) === Number(out[1].lessonId)) {
+    const swap = out.findIndex((c, i) => i > 1 && Number(c.lessonId) !== Number(out[0].lessonId));
+    if (swap > 1) {
+      const tmp = out[1];
+      out[1] = out[swap];
+      out[swap] = tmp;
+    }
+  }
+  return out.slice(0, 22);
 }
 
 async function finishRun(summary) {
@@ -257,7 +332,11 @@ export async function beginHabitRun(kind) {
     await waitForLegacy(12000);
     seedInventory();
     const session = await startRun(runKind);
-    const cards = (session && session.items ? session.items : []).map(queueItemToDrill).filter(Boolean);
+    const currentLesson = (session && session.currentLesson) || DEFAULT_HABIT_CONFIG.currentLesson;
+    const cards = ensureHydratedMix(
+      (session && session.items ? session.items : []).map(queueItemToDrill),
+      currentLesson
+    );
     if (!cards.length) {
       paintDrillEmpty(
         runKind,
@@ -269,7 +348,7 @@ export async function beginHabitRun(kind) {
     }
     mountDrill(HABIT_MOUNT_IDS.drill);
     startSession(cards, {
-      currentLesson: (session && session.currentLesson) || DEFAULT_HABIT_CONFIG.currentLesson,
+      currentLesson,
       onGrade(rec) {
         const id = rec && (rec.cardId || rec.id);
         if (!id) return;
@@ -317,8 +396,7 @@ export function tryRoute(hash) {
   setHabitTab(tab);
   applyHabitChrome(tab);
   if (tab === "reference") {
-    const view = $("view");
-    if (view && view.querySelector(".welcome-gate") && typeof window.renderHome === "function") {
+    if (typeof window.renderHome === "function") {
       try { window.renderHome(); } catch (e) { /* guest home is enough */ }
     }
   }
@@ -412,8 +490,9 @@ async function refreshTodayChrome() {
   if (lead) {
     const n = summary.fullRunCount;
     const s = summary.shieldRunCount;
+    const noun = n === 1 ? "card" : "cards";
     lead.textContent = n
-      ? `Today’s Full Run is ${n} cards (60% L1–${Math.max(1, (summary.currentLesson || 43) - 1)} + 40% L${summary.currentLesson || 43}). Shield is ${s} overdue.`
+      ? `Today’s Full Run is ${n} ${noun} (60% L1–${Math.max(1, (summary.currentLesson || 43) - 1)} + 40% L${summary.currentLesson || 43}). Shield is ${s} overdue.`
       : "Twenty minutes of interleaved recall, or keep the streak with a three-minute shield.";
   }
   const chips = document.querySelector("#habit-today-hero .washi-meta-row");

@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=M+PLUS+Rounded+1c:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/design-tokens.css?v=2.0.3">
+<link rel="stylesheet" href="./css/design-tokens.css?v=2.0.4">
 <title>トムさんの勉強ガイド</title>
 <script>
 (function () {
@@ -32,8 +32,10 @@
     }
     if (t !== "ink") t = "washi";
     document.documentElement.setAttribute("data-washi-theme", t);
+    document.documentElement.setAttribute("data-theme", t === "ink" ? "dark" : "light");
   } catch (e) {
     document.documentElement.setAttribute("data-washi-theme", "washi");
+    document.documentElement.setAttribute("data-theme", "light");
   }
 })();
 </script>
@@ -12564,6 +12566,7 @@ window.stampHanko = stampHanko;
 function washiApplyTheme(theme) {
   const t = theme === "ink" ? "ink" : "washi";
   document.documentElement.setAttribute("data-washi-theme", t);
+  document.documentElement.setAttribute("data-theme", t === "ink" ? "dark" : "light");
   try { localStorage.setItem(WASHI_THEME_KEY, t); } catch (e) {}
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", t === "ink" ? "#111317" : "#FAF9F6");
@@ -13000,6 +13003,6 @@ function wireBotnavScroll() {
   });
 }
 </script>
-<script type="module" src="./js/app.js?v=2.0.3"></script>
+<script type="module" src="./js/app.js?v=2.0.4"></script>
 </body>
 </html>

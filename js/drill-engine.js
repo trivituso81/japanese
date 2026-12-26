@@ -133,7 +133,7 @@ export function gradeScramble(card, placed) {
 
 export function spokenGuardrail(elapsedMs) {
   const ms = Number(elapsedMs) || 0;
-  const late = ms > SPOKEN_LIMIT_MS;
+  const late = ms >= SPOKEN_LIMIT_MS;
   return {
     elapsedMs: ms,
     late,
@@ -176,6 +176,7 @@ function injectCss() {
 #habit-drill .hd-ring { width: 132px; height: 132px; transform: rotate(-90deg); }
 #habit-drill .hd-ring-bg { fill: none; stroke: var(--washi-hairline, #e7e5e4); stroke-width: 8; }
 #habit-drill .hd-ring-fg { fill: none; stroke: var(--washi-accent, #4338ca); stroke-width: 8; stroke-linecap: round; transition: stroke 120ms; }
+#habit-drill .hd-ring.hd-early .hd-ring-fg { stroke: var(--washi-matcha, #059669); }
 #habit-drill .hd-ring.hd-late .hd-ring-fg { stroke: var(--washi-shield, #d97706); }
 #habit-drill .hd-ring-time { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 650; pointer-events: none; }
 #habit-drill .hd-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
@@ -204,10 +205,22 @@ function habitRootVisible() {
   return true;
 }
 
+function onDocumentSpace(e) {
+  if (e.code !== "Space") return;
+  if (!session) return;
+  if (!habitRootVisible()) return;
+  if (typingTarget(e.target)) return;
+  e.preventDefault();
+  if (handleSpace()) e.stopPropagation();
+}
+
 function bindShortcuts() {
   unbindShortcuts();
   const sub = window.HabitEngine && window.HabitEngine.onShortcut;
   if (typeof sub === "function") shortcutUnsub = sub(onShortcutEvent);
+  if (typeof document !== "undefined") {
+    document.addEventListener("keydown", onDocumentSpace, true);
+  }
   if (mountEl) {
     mountEl.tabIndex = 0;
     mountEl.addEventListener("keydown", onMountKey);
@@ -219,11 +232,22 @@ function unbindShortcuts() {
     try { shortcutUnsub(); } catch (e) {}
     shortcutUnsub = null;
   }
+  if (typeof document !== "undefined") {
+    document.removeEventListener("keydown", onDocumentSpace, true);
+  }
   if (mountEl) mountEl.removeEventListener("keydown", onMountKey);
 }
 
 function onMountKey(e) {
-  if (!session || session.done) return;
+  if (!session) return;
+  if (typingTarget(e.target)) return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    e.stopPropagation();
+    handleSpace();
+    return;
+  }
+  if (session.done) return;
   if (handleHotkey(e)) {
     e.preventDefault();
     e.stopPropagation();
@@ -231,8 +255,14 @@ function onMountKey(e) {
 }
 
 function onShortcutEvent(e) {
-  if (!session || session.done) return false;
+  if (!session) return false;
   if (!habitRootVisible()) return false;
+  if (typingTarget(e.target)) return false;
+  if (e.code === "Space") {
+    handleSpace();
+    return true;
+  }
+  if (session.done) return false;
   return handleHotkey(e);
 }
 
@@ -257,7 +287,7 @@ function handleHotkey(e) {
     replayAudio();
     return true;
   }
-  if (key === " " || e.code === "Space") {
+  if (key === " " || e.code === "Space" || key === "Spacebar") {
     handleSpace();
     return true;
   }
@@ -269,18 +299,21 @@ function handleHotkey(e) {
 }
 
 function handleSpace() {
-  const card = currentCard();
-  if (!card) return false;
-  const ui = session.ui;
+  const wide = mountEl && mountEl.querySelector(".hd-btn.hd-wide");
   const revealBtn = mountEl && mountEl.querySelector(".hd-btn.hd-wide[data-hd-reveal]");
-  if (revealBtn && ((card.itemType === "spoken_8s" && !ui.revealed) || revealBtn.getAttribute("data-hd-reveal"))) {
-    if (card.itemType === "spoken_8s" && !ui.revealed) {
-      revealSpoken();
-      return true;
-    }
+  if (revealBtn) {
     revealBtn.click();
     return true;
   }
+  const card = currentCard();
+  if (!card) {
+    if (wide) {
+      wide.click();
+      return true;
+    }
+    return false;
+  }
+  const ui = session.ui;
   if (card.itemType === "spoken_8s" && !ui.revealed) {
     revealSpoken();
     return true;
@@ -291,6 +324,10 @@ function handleSpace() {
   }
   if (ui.awaitingGrade) {
     rateCard(ui.easyDisabled ? 2 : 3);
+    return true;
+  }
+  if (wide) {
+    wide.click();
     return true;
   }
   return true;
@@ -352,6 +389,7 @@ function defaultUi(card) {
       revealed: false,
       startedAt: performance.now(),
       elapsedMs: 0,
+      frozenMs: null,
       easyDisabled: false,
       awaitingGrade: false
     };
@@ -539,6 +577,7 @@ export function revealSpoken() {
   const guard = spokenGuardrail(elapsed);
   session.ui.revealed = true;
   session.ui.elapsedMs = guard.elapsedMs;
+  session.ui.frozenMs = guard.elapsedMs;
   session.ui.easyDisabled = guard.easyDisabled;
   session.ui.recommend = guard.recommend;
   session.ui.awaitingGrade = true;
@@ -706,16 +745,19 @@ function paintStar(card, ui) {
     ${ui.awaitingGrade ? gradesHtml(ui) : `<p class="hd-kicker">Keys 1–4 slot fragments · Space to check</p>`}`;
 }
 
+function cardNoun(n) {
+  return Number(n) === 1 ? "card" : "cards";
+}
+
 function paintSpoken(card, ui) {
   const hideHint = (card.stability || 0) >= MATURE_STABILITY;
-  const f = furiOpts(card);
-  const remaining = Math.max(0, (SPOKEN_LIMIT_MS - ui.elapsedMs) / 1000);
+  const elapsed = ui.revealed && ui.frozenMs != null ? ui.frozenMs : ui.elapsedMs;
+  const remaining = Math.max(0, (SPOKEN_LIMIT_MS - elapsed) / 1000);
   const circ = 2 * Math.PI * 42;
-  const pct = ui.revealed
-    ? (ui.easyDisabled ? 0 : Math.max(0, 1 - ui.elapsedMs / SPOKEN_LIMIT_MS))
-    : Math.max(0, 1 - ui.elapsedMs / SPOKEN_LIMIT_MS);
+  const pct = Math.max(0, 1 - elapsed / SPOKEN_LIMIT_MS);
   const dash = circ * (1 - pct);
-  const lateCls = ui.easyDisabled || remaining <= 0 ? " hd-late" : "";
+  const late = elapsed >= SPOKEN_LIMIT_MS;
+  const ringCls = ui.revealed ? (late ? " hd-late" : " hd-early") : (late ? " hd-late" : "");
   const answer = ui.revealed
     ? `<p class="hd-prompt jp" lang="ja">${renderSmartFurigana(card.answerJp, { hide: false })}</p>`
     : "";
@@ -727,7 +769,7 @@ function paintSpoken(card, ui) {
     </div>
     <p class="hd-en">${esc(card.promptEn)}</p>
     <div class="hd-ring-wrap">
-      <svg class="hd-ring${lateCls}" viewBox="0 0 100 100" aria-hidden="true">
+      <svg class="hd-ring${ringCls}" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="hd-ring-bg" cx="50" cy="50" r="42"></circle>
         <circle class="hd-ring-fg" cx="50" cy="50" r="42"
           stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${dash.toFixed(2)}"></circle>
@@ -772,7 +814,7 @@ function paintDone() {
   const n = session.results.length;
   return `<div class="hd-done">
     <p class="hd-kicker">Run complete</p>
-    <p class="hd-prompt">${n} rated · ${n} cards</p>
+    <p class="hd-prompt">${n} rated · ${n} ${cardNoun(n)}</p>
     <button type="button" class="hd-btn hd-wide" data-hd-back-today>Back to Today</button>
   </div>`;
 }

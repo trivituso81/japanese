@@ -6,6 +6,7 @@
  *
  * Queue sizes (spec §3 / Worker 2 prompt):
  *   Full Run  = 22 (14 lowest-R interleaved L1..current-1 + 8 currentLesson)
+ *     Cold start still fills 14+8 (~60/40); dailyNewCardCap does not shrink it.
  *   Shield    = 5 highest-priority overdue; Amber streak + 24h new-card pause
  * Retention 0.89, interval fuzz, leech at lapses >= 4, dailyNewCardCap 7.
  */
@@ -518,7 +519,7 @@ function sortByLowestR(cards, now) {
   });
 }
 
-function takeInterleaved(pool, count, now, newBudget, usedLessonsTail) {
+function takeInterleaved(pool, count, now, newBudget, usedLessonsTail, opts = {}) {
   const chosen = [];
   const skipLesson = usedLessonsTail || null;
   const due = [];
@@ -535,24 +536,48 @@ function takeInterleaved(pool, count, now, newBudget, usedLessonsTail) {
   const pickAvoiding = list => {
     if (!list.length) return null;
     const last = chosen.length ? chosen[chosen.length - 1].lessonId : skipLesson;
+    const lastType = chosen.length ? chosen[chosen.length - 1].itemType : null;
     const used = new Set(chosen.map(c => c.lessonId));
-    let idx = list.findIndex(c => !used.has(c.lessonId) && c.lessonId !== last);
-    if (idx < 0) idx = list.findIndex(c => c.lessonId !== last);
-    if (idx < 0) idx = 0;
-    return list.splice(idx, 1)[0];
+    const typeCounts = {};
+    chosen.forEach(c => { typeCounts[c.itemType] = (typeCounts[c.itemType] || 0) + 1; });
+    const typeBias = { cloze: 0, star_scramble: 0, spoken_8s: 6, vocab: 48, verb_sprint: 70 };
+    const score = (c, i) => {
+      let s = Math.min(i, 12) * 0.02;
+      if (c.lessonId === last) s += 1000;
+      if (used.has(c.lessonId)) s += 80;
+      if (c.itemType === lastType) s += 40;
+      s += (typeCounts[c.itemType] || 0) * 8;
+      s += typeBias[c.itemType] != null ? typeBias[c.itemType] : 12;
+      return s;
+    };
+    let best = 0;
+    let bestScore = score(list[0], 0);
+    for (let i = 1; i < list.length; i++) {
+      const sc = score(list[i], i);
+      if (sc < bestScore) {
+        best = i;
+        bestScore = sc;
+      }
+    }
+    return list.splice(best, 1)[0];
   };
 
+  const fillToCount = !!opts.fillToCount;
   let budget = newBudget;
+  let newUsed = 0;
   while (chosen.length < count) {
     let next = pickAvoiding(due) || pickAvoiding(rest);
-    if (!next && budget > 0) {
+    if (!next && (budget > 0 || fillToCount)) {
       next = pickAvoiding(fresh);
-      if (next) budget -= 1;
+      if (next) {
+        budget -= 1;
+        newUsed += 1;
+      }
     }
     if (!next) break;
     chosen.push(next);
   }
-  return { chosen, newUsed: newBudget - budget };
+  return { chosen, newUsed };
 }
 
 function phaseFilter(cards, phase) {
@@ -585,7 +610,11 @@ function interleaveRetrievalAndMicro(retrieval, micro) {
       const card = list.splice(i, 1)[0];
       return Object.assign({}, card, { _arm: arm });
     };
-    const next = wantR ? (pick(r, "r") || pick(m, "m")) : (pick(m, "m") || pick(r, "r"));
+    /* Never dump two current-lesson (micro) cards in a row when a retrieval card remains. */
+    let next;
+    if (wantR) next = pick(r, "r") || pick(m, "m");
+    else if (last != null && m[0] && m[0].lessonId === last && r.length) next = pick(r, "r");
+    else next = pick(m, "m") || pick(r, "r");
     if (!next) break;
     out.push(next);
   }
@@ -594,6 +623,26 @@ function interleaveRetrievalAndMicro(retrieval, micro) {
     delete copy._arm;
     return copy;
   });
+}
+
+function unclumpConsecutiveLessons(items) {
+  const out = (items || []).slice();
+  for (let i = 1; i < out.length; i++) {
+    if (out[i].lessonId !== out[i - 1].lessonId) continue;
+    let swap = -1;
+    for (let j = i + 1; j < out.length; j++) {
+      const cand = out[j];
+      if (cand.lessonId === out[i - 1].lessonId) continue;
+      if (i + 1 < out.length && cand.lessonId === out[i + 1].lessonId) continue;
+      swap = j;
+      break;
+    }
+    if (swap < 0) continue;
+    const tmp = out[i];
+    out[i] = out[swap];
+    out[swap] = tmp;
+  }
+  return out;
 }
 
 function decorateQueueItem(card, arm) {
@@ -631,60 +680,70 @@ export async function buildFullRunQueue(opts = {}) {
     cfg.cyclePhase || "p1_mechanics"
   );
 
+  const paused = isNewCardPaused(now) || !!cfg.consolidationMode;
   const cap = remainingNewCap(cfg, now);
   const retrievalWant = opts.retrievalCount != null ? opts.retrievalCount : FSRS.RETRIEVAL_COUNT;
   const microWant = opts.microPrepCount != null ? opts.microPrepCount : FSRS.MICRO_PREP_COUNT;
-  /* Split the daily new-card budget 60/40 so L43 cannot consume the whole cap. */
+  /* Split the daily new-card budget 60/40 so L43 cannot consume the whole cap.
+     Cold start still fills the 20-min 14+8 queue (cap only pauses/consolidates). */
   const retrNew = Math.round(cap * (retrievalWant / Math.max(1, retrievalWant + microWant)));
   const microNew = cap - retrNew;
+  const fillToCount = !paused;
 
-  const retrPick = takeInterleaved(retrievalPool, retrievalWant, now, retrNew, null);
-  const microPick = takeInterleaved(microPool, microWant, now, microNew, null);
+  const retrPick = takeInterleaved(retrievalPool, retrievalWant, now, retrNew, null, { fillToCount });
+  const microPick = takeInterleaved(microPool, microWant, now, microNew, null, { fillToCount });
 
   const mixed = interleaveRetrievalAndMicro(
     retrPick.chosen.map(c => decorateQueueItem(c, "retrieval")),
     microPick.chosen.map(c => decorateQueueItem(c, "micro"))
   );
-  const items = ensureFullRunMix(mixed, live, current);
+  const items = unclumpConsecutiveLessons(ensureFullRunMix(mixed, live, current));
+  const retrievalCount = items.filter(c => Number(c.lessonId) < current).length;
+  const microPrepCount = items.filter(c => Number(c.lessonId) === current).length;
 
   return {
     kind: "full_run",
     currentLesson: current,
     cyclePhase: cfg.cyclePhase,
-    newCardCapRemaining: remainingNewCap(cfg, now) - retrPick.newUsed - microPick.newUsed,
+    newCardCapRemaining: Math.max(0, remainingNewCap(cfg, now) - retrPick.newUsed - microPick.newUsed),
     newCardsInQueue: retrPick.newUsed + microPick.newUsed,
     newCardPaused: isNewCardPaused(now),
     items,
-    retrievalCount: retrPick.chosen.length,
-    microPrepCount: microPick.chosen.length
+    retrievalCount,
+    microPrepCount
   };
 }
 
 function ensureFullRunMix(items, live, current) {
   const out = (items || []).slice();
   const used = new Set(out.map(c => c.cardId));
+  const cur = Number(current) || 43;
   const reqs = [
     { pred: c => c.itemType === "cloze" },
     { pred: c => c.itemType === "star_scramble" },
-    { pred: c => Number(c.lessonId) >= 1 && Number(c.lessonId) < Number(current)
+    { pred: c => Number(c.lessonId) >= 1 && Number(c.lessonId) < cur
       && (c.itemType === "vocab" || c.itemType === "spoken_8s") }
   ];
   const pool = (live || []).filter(c => c && c.cardId);
-  for (const req of reqs) {
-    if (out.some(req.pred)) continue;
-    const found = pool.find(c => req.pred(c) && !used.has(c.cardId));
-    if (!found) continue;
+  const uniqueFor = (card, skipReq) =>
+    reqs.some(r => r !== skipReq && r.pred(card) && out.filter(r.pred).length <= 1);
+
+  const place = (found, req) => {
     const decorated = decorateQueueItem(found, "mix");
     let idx = -1;
-    for (let i = out.length - 1; i >= 0; i--) {
-      const card = out[i];
-      const uniqueForOther = reqs.some(r => r !== req && r.pred(card) && out.filter(r.pred).length <= 1);
-      if (!uniqueForOther) {
-        idx = i;
-        break;
+    for (let i = 0; i < out.length; i++) {
+      if (uniqueFor(out[i], req)) continue;
+      const prev = i ? out[i - 1].lessonId : null;
+      const next = i + 1 < out.length ? out[i + 1].lessonId : null;
+      if (found.lessonId === prev || found.lessonId === next) continue;
+      idx = i;
+      break;
+    }
+    if (idx < 0) {
+      for (let i = out.length - 1; i >= 0; i--) {
+        if (!uniqueFor(out[i], req)) { idx = i; break; }
       }
     }
-    if (idx < 0 && out.length) idx = out.length - 1;
     if (idx >= 0) {
       used.delete(out[idx].cardId);
       out[idx] = decorated;
@@ -692,6 +751,26 @@ function ensureFullRunMix(items, live, current) {
       out.push(decorated);
     }
     used.add(found.cardId);
+  };
+
+  for (const req of reqs) {
+    if (out.some(req.pred)) continue;
+    const found = pool.find(c => req.pred(c) && !used.has(c.cardId));
+    if (!found) continue;
+    place(found, req);
+  }
+
+  /* Prefer an active-recall card first so cold start is not "Say: I". */
+  const recall = out.findIndex(c => c.itemType === "cloze" || c.itemType === "star_scramble");
+  if (recall > 0) {
+    const first = out[0];
+    const thin = first.itemType === "vocab" || first.itemType === "spoken_8s";
+    const neighbor = out[1] && out[1].lessonId;
+    if (thin && out[recall].lessonId !== neighbor) {
+      const tmp = out[0];
+      out[0] = out[recall];
+      out[recall] = tmp;
+    }
   }
   return out;
 }
