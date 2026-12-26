@@ -61,16 +61,44 @@ const KIND_TO_TYPE = Object.freeze({
 /* Furigana (漢字{かんじ} as stored in japanese-data.js)                 */
 /* ------------------------------------------------------------------ */
 
-const FURI_RE = /([\u3400-\u9fff々〆ヵヶ]+)\s*\{([^\{\}]+)\}/g;
+/* Consecutive CJK, mixed 起きます{おきます}, 来{き}ます, and vocab-line
+   増えます [輸出が～] {ふえますⅡ [ゆしゅつが～]} including fullwidth ［］. */
+const FURI_RE = /([\u3040-\u30ff\u3400-\u9fff々〆ヵヶー]+(?:\s*[\[［][^\]］]*[\]］])?)\s*\{([^{}]+)\}/g;
+
+function escRuby(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[ch]));
+}
+
+export function parseFuriganaParts(src) {
+  const s = String(src == null ? "" : src);
+  const parts = [];
+  const re = new RegExp(FURI_RE.source, "g");
+  let last = 0;
+  let m;
+  while ((m = re.exec(s))) {
+    if (m.index > last) parts.push({ t: s.slice(last, m.index) });
+    parts.push({ k: m[1], y: m[2] });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) parts.push({ t: s.slice(last) });
+  return parts;
+}
 
 export function stripFurigana(s) {
-  return String(s || "").replace(/\{[^}]+\}/g, "").replace(/\s+/g, " ").trim();
+  return parseFuriganaParts(s).map(p => p.k || p.t).join("").replace(/\s+/g, " ").trim();
 }
 
 export function toRuby(s) {
-  return String(s || "").replace(FURI_RE, (_, kanji, reading) =>
-    `<ruby>${kanji}<rt>${reading}</rt></ruby>`
-  );
+  return parseFuriganaParts(s).map(p => {
+    if (p.k) return `<ruby>${escRuby(p.k)}<rt>${escRuby(p.y)}</rt></ruby>`;
+    return escRuby(p.t);
+  }).join("");
 }
 
 /** Prior-lesson furigana is hidden during drills (spec §2). */
@@ -2193,6 +2221,7 @@ export const api = {
   GRAMMAR_FAMILIES,
   CYCLE_PHASE_TYPES,
   stripFurigana,
+  parseFuriganaParts,
   toRuby,
   shouldHideFurigana,
   densityBand,

@@ -10,7 +10,8 @@ import {
   onAuthStateChanged,
   FIRESTORE_PATHS,
   DEFAULT_HABIT_CONFIG,
-  cacheGet
+  cacheGet,
+  setHabitConfig
 } from "./firebase-store.js";
 import {
   listFsrsSeeds,
@@ -27,10 +28,10 @@ import {
   initScheduler
 } from "./fsrs-scheduler.js";
 import { mountDrill, startSession } from "./drill-engine.js";
-import { setSoundEnabled } from "./audio-feedback.js";
+import { setSoundEnabled, isSoundEnabled } from "./audio-feedback.js";
 import { initTutorCompanion, onFullRunComplete } from "./tutor-companion.js";
 
-const HABIT_VERSION = "2.0.2";
+const HABIT_VERSION = "2.0.3";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -47,6 +48,7 @@ export const HABIT_MOUNT_IDS = Object.freeze({
 
 /** Hashes this module claims. `#/lessons` stays the legacy directory. */
 export const HABIT_HASHES = Object.freeze([
+  "#/",
   "#/today",
   "#/mastery",
   "#/nao",
@@ -56,6 +58,7 @@ export const HABIT_HASHES = Object.freeze([
 ]);
 
 const HASH_TAB = Object.freeze({
+  "#/": "today",
   "#/today": "today",
   "#/mastery": "lessons",
   "#/nao": "nao",
@@ -363,10 +366,30 @@ function seedInventory() {
   return inventorySeeded;
 }
 
+function syncSfxToggle(enabled) {
+  const on = enabled !== false;
+  const btn = $("washi-sfx-toggle");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", on ? "false" : "true");
+  btn.setAttribute("aria-label", on ? "Mute sound effects" : "Unmute sound effects");
+  btn.title = on ? "SFX on" : "SFX off";
+}
+
 function applySoundPref() {
   const cfg = cacheGet("config", DEFAULT_HABIT_CONFIG) || DEFAULT_HABIT_CONFIG;
   if (typeof cfg.soundEffectsEnabled === "boolean") {
     try { setSoundEnabled(cfg.soundEffectsEnabled); } catch (e) {}
+  }
+  syncSfxToggle(isSoundEnabled());
+}
+
+async function persistSoundPref(enabled) {
+  setSoundEnabled(enabled);
+  syncSfxToggle(enabled);
+  try {
+    await setHabitConfig({ soundEffectsEnabled: enabled });
+  } catch (e) {
+    console.warn("[habit] soundEffectsEnabled", e);
   }
 }
 
@@ -459,6 +482,10 @@ function bindRunCtas() {
 
 function recoverHabitHash() {
   const h = normalizeHash(location.hash);
+  if (h === "#/" || h === "#" || h === "") {
+    tryRoute("#/today");
+    return;
+  }
   if (HASH_TAB[h]) tryRoute(h);
 }
 
@@ -475,6 +502,16 @@ export async function bootstrap() {
     console.warn("[habit] firebase-store init", e);
   }
   applySoundPref();
+  window.addEventListener("mnn:habit-sfx", ev => {
+    const on = !!(ev && ev.detail && ev.detail.enabled);
+    persistSoundPref(on);
+  });
+  const sfxBtn = $("washi-sfx-toggle");
+  if (sfxBtn) {
+    sfxBtn.addEventListener("click", () => {
+      persistSoundPref(!isSoundEnabled());
+    });
+  }
   bindRunCtas();
   await waitForLegacy(15000);
   seedInventory();

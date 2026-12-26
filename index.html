@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=M+PLUS+Rounded+1c:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/design-tokens.css?v=2.0.2">
+<link rel="stylesheet" href="./css/design-tokens.css?v=2.0.3">
 <title>トムさんの勉強ガイド</title>
 <script>
 (function () {
@@ -47,7 +47,6 @@ window.__BUILD__ = "20261017y";
     if (u.searchParams.get("guest") === "1") {
       localStorage.setItem("mnn-study-v1:guest", "1");
       u.searchParams.delete("guest");
-      if (!u.searchParams.get("v")) u.searchParams.set("v", window.__BUILD__);
       var gqs = u.searchParams.toString();
       location.replace(u.pathname + (gqs ? "?" + gqs : "") + (u.hash || "#/"));
       return;
@@ -55,46 +54,11 @@ window.__BUILD__ = "20261017y";
     if (u.searchParams.get("signin") === "1") {
       try { sessionStorage.setItem("mnn-study-v1:signin", "1"); } catch (e) {}
       u.searchParams.delete("signin");
-      if (!u.searchParams.get("v")) u.searchParams.set("v", window.__BUILD__);
       var sqs = u.searchParams.toString();
       location.replace(u.pathname + (sqs ? "?" + sqs : "") + (u.hash || "#/"));
       return;
     }
-    if (u.searchParams.get("v") !== window.__BUILD__) {
-      u.searchParams.set("v", window.__BUILD__);
-      /* Always bust Safari / proxy caches when the build changes. */
-      u.searchParams.set("r", String(Date.now()));
-      location.replace(u.href);
-      return;
-    }
-    /* GitHub Pages CDN may serve a stale index.html for up to ~10 minutes.
-       build.txt is fetched with cache:no-store + a unique query so an old
-       HTML shell upgrades itself. Only ever upgrade (never chase a stale
-       older build.txt) — otherwise URL?v= and __BUILD__ fight and the
-       page flash-reloads in a loop after sign-in / home-screen open. */
-    var buildCheckKey = "mnn-build-checked:" + window.__BUILD__;
-    if (!sessionStorage.getItem(buildCheckKey)) {
-      fetch("build.txt?r=" + Date.now(), { cache: "no-store", credentials: "same-origin" })
-        .then(function (res) { return res.ok ? res.text() : ""; })
-        .then(function (text) {
-          var latest = String(text || "").trim();
-          var cur = window.__BUILD__;
-          if (!latest || latest === cur || latest < cur) {
-            try { sessionStorage.setItem(buildCheckKey, "1"); } catch (e) {}
-            return;
-          }
-          if (sessionStorage.getItem("mnn-build-bounce") === "1") {
-            try { sessionStorage.setItem(buildCheckKey, "1"); } catch (e) {}
-            return;
-          }
-          try { sessionStorage.setItem("mnn-build-bounce", "1"); } catch (e) {}
-          var next = new URL(location.href);
-          next.searchParams.set("v", latest);
-          next.searchParams.set("r", String(Date.now()));
-          location.replace(next.href);
-        })
-        .catch(function () {});
-    }
+    /* Do not rewrite the address with ?v=. Asset tags carry their own cache-bust. */
   } catch (e) {}
 })();
 
@@ -488,11 +452,12 @@ document.addEventListener("DOMContentLoaded", function () {
   .home-settings-menu a:hover { text-decoration: underline; }
   .home-settings-menu input[type="file"] { display: none; }
 
-  /* Signed-out welcome — sign in, restore a backup, or continue as guest */
+  /* Signed-out welcome — Washi & Ink (guest-first landing usually skips this) */
   .welcome-gate {
     flex: 1 1 auto; display: flex; flex-direction: column;
     align-items: center; justify-content: center; text-align: center;
     padding: 28px 20px 48px; gap: 22px; min-height: min(62vh, 520px);
+    background: transparent;
   }
   .welcome-gate .welcome-mascot {
     width: clamp(72px, 22vw, 96px); height: clamp(72px, 22vw, 96px);
@@ -522,7 +487,16 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   .btn-google:hover { background: #f8f9fa; }
   .btn-google svg { width: 20px; height: 20px; flex: 0 0 auto; }
-  .welcome-gate .btn { min-height: 44px; }
+  .welcome-gate .btn {
+    min-height: 44px;
+    border: 1px solid #e7e5e4;
+    box-shadow: 0 8px 24px rgba(28, 25, 23, 0.06);
+    border-radius: 12px;
+  }
+  .welcome-gate .static-restore textarea {
+    border: 1px solid #e7e5e4;
+    box-shadow: none;
+  }
   .welcome-gate .linkish,
   .welcome-gate a.linkish,
   .welcome-gate button.linkish {
@@ -540,8 +514,8 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   .welcome-gate .static-restore textarea {
     width: 100%; min-height: 120px; font-family: ui-monospace, monospace;
-    font-size: 12px; padding: 10px; border: 2px solid var(--text);
-    border-radius: var(--radius-sm); resize: vertical; box-sizing: border-box;
+    font-size: 12px; padding: 10px; border: 1px solid #e7e5e4;
+    border-radius: 12px; resize: vertical; box-sizing: border-box;
   }
   #loadStatus { min-height: 1.2em; }
   .welcome-gate .auth-error {
@@ -551,14 +525,14 @@ document.addEventListener("DOMContentLoaded", function () {
   /* Lesson focus: filter + stacked vocab/grammar tiles (lesson-tiles-v2).
      Kanji/verbs sit below with the remaining fold height. */
   .home-lesson-frame {
-    flex: 58 1 0; min-height: 0;
+    flex: 0 0 auto; min-height: 0;
     display: flex; flex-direction: column; gap: 14px;
     padding: 14px 14px 16px;
-    border: 2.5px solid var(--text);
+    border: 1px solid var(--rule);
     border-radius: 22px;
     background: linear-gradient(135deg, #fcf3f6 0%, #f3f6fa 60%, #eff4f8 100%);
-    box-shadow: 0 6px 0 -2px rgba(18, 20, 26, .10), 5px 5px 0 var(--shadow-ink);
-    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(28, 25, 23, 0.06);
+    overflow: visible;
   }
   .home-filter {
     display: flex; align-items: center; gap: 10px;
@@ -574,9 +548,9 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   .home-filter .lesson-stepper {
     display: inline-flex; align-items: center; gap: 8px;
-    border: 2.5px solid var(--text); border-radius: 12px;
+    border: 1px solid var(--rule); border-radius: 12px;
     padding: 4px 8px 4px 12px; background: #fff;
-    box-shadow: none; min-height: 0;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04); min-height: 0;
   }
   .home-filter select {
     font-family: var(--ui); font-size: 20px; font-weight: 700;
@@ -612,24 +586,25 @@ document.addEventListener("DOMContentLoaded", function () {
     display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
     width: 100%; min-height: 0;
     border: none; background: transparent; overflow: visible;
-    flex: 42 1 0;
+    flex: 0 0 auto;
     max-height: none;
-    grid-template-rows: 1fr;
+    grid-template-rows: auto;
   }
 
   /* Lesson tiles — stacked vocab / grammar cards */
   .ltile {
     display: flex; flex-direction: column; gap: 8px;
     padding: 12px 14px 13px;
-    border: 2.5px solid var(--text);
+    border: 1px solid var(--rule);
     border-radius: 16px;
     text-decoration: none; color: inherit;
     -webkit-tap-highlight-color: transparent;
     cursor: pointer;
     transition: transform .14s ease;
     background: linear-gradient(160deg, var(--ltile-a), var(--ltile-b));
-    box-shadow: 5px 5px 0 0 var(--ltile-shadow);
-    min-height: 0;
+    box-shadow: 0 10px 24px rgba(28, 25, 23, 0.06);
+    min-height: 140px;
+    overflow: visible;
   }
   .ltile.vocab {
     --ltile-hue: #c7305a;
@@ -712,11 +687,11 @@ document.addEventListener("DOMContentLoaded", function () {
     display: flex; flex-direction: column; align-items: center;
     justify-content: space-between;
     padding: 10px 10px 9px; text-align: center; min-height: 0; gap: 4px;
-    border: 2px solid var(--text);
+    border: 1px solid var(--rule);
     border-radius: var(--radius);
-    box-shadow: 3px 3px 0 var(--shadow-ink);
+    box-shadow: 0 10px 24px rgba(28, 25, 23, 0.06);
     position: relative;
-    overflow: hidden;
+    overflow: visible;
     text-decoration: none; color: inherit;
     -webkit-tap-highlight-color: transparent;
     cursor: pointer;
@@ -736,13 +711,13 @@ document.addEventListener("DOMContentLoaded", function () {
     background:
       radial-gradient(ellipse 90% 70% at 0% 0%, rgba(8, 145, 178, .10), transparent 55%),
       linear-gradient(195deg, #fff 0%, #f3fafc 100%);
-    box-shadow: 3px 3px 0 #0c5a6c;
+    box-shadow: 0 10px 24px rgba(12, 90, 108, 0.12);
   }
   .home-track-stats .stat:nth-child(2) {
     background:
       radial-gradient(ellipse 90% 70% at 100% 100%, rgba(225, 29, 90, .09), transparent 55%),
       linear-gradient(195deg, #fff 0%, #fff6f9 100%);
-    box-shadow: 3px 3px 0 #6e1a36;
+    box-shadow: 0 10px 24px rgba(110, 26, 54, 0.10);
   }
   .home-track-stats .stat { padding: 12px 12px 10px; gap: 6px; }
   .home-track-stats .k {
@@ -811,15 +786,16 @@ document.addEventListener("DOMContentLoaded", function () {
     gap: 10px;
     padding: 14px 14px 12px;
     border-radius: 22px;
-    border: 2px solid var(--text);
+    border: 1px solid var(--rule);
     background: #fafaf8;
-    box-shadow: 6px 6px 0 #0c5a6c;
+    box-shadow: 0 10px 28px rgba(12, 90, 108, 0.12);
     overflow: visible;
+    min-height: 168px;
   }
   .home-track-stats .stat.kanji-home::before { display: none; }
   .home-track-stats .stat.kanji-home:hover,
   .home-track-stats .stat.kanji-home:focus-visible {
-    box-shadow: 7px 7px 0 #0c5a6c;
+    box-shadow: 0 12px 32px rgba(12, 90, 108, 0.16);
   }
   .kh-head {
     display: flex; align-items: center; justify-content: flex-start;
@@ -929,6 +905,8 @@ document.addEventListener("DOMContentLoaded", function () {
   .home-track-stats .stat.verbs-home {
     gap: 6px;
     padding: 10px 8px 8px;
+    min-height: 168px;
+    overflow: visible;
   }
   .home-track-stats .stat.verbs-home .k {
     font-size: clamp(1.15rem, 4.8vw, 1.45rem);
@@ -1990,7 +1968,7 @@ document.addEventListener("DOMContentLoaded", function () {
     .ltile .lt-rows { row-gap: 5px; column-gap: 6px; }
     .ltile .lt-rows .lbl { font-size: 10.5px; max-width: 6.5em; }
     .home-track-stats .stat { padding: 8px 8px 7px; }
-    .home-track-stats .stat.kanji-home { padding: 10px 10px 8px; gap: 7px; box-shadow: 5px 5px 0 #0c5a6c; }
+    .home-track-stats .stat.kanji-home { padding: 10px 10px 8px; gap: 7px; box-shadow: 0 10px 24px rgba(12, 90, 108, 0.12); }
     .kh-val { font-size: clamp(1.75rem, 8vw, 2.2rem); }
     .viz-klevels { gap: 7px; }
     .viz-klevels .k-home-row-top .lv { font-size: 11px; }
@@ -2007,8 +1985,8 @@ document.addEventListener("DOMContentLoaded", function () {
     .home-track-stats .sub { display: none; }
   }
   @media (max-height: 500px) and (orientation: landscape) {
-    .home-lesson-frame { flex: 58 1 0; }
-    .home-track-stats { flex: 42 1 0; max-height: none; }
+    .home-lesson-frame { flex: 0 0 auto; }
+    .home-track-stats { flex: 0 0 auto; max-height: none; }
   }
 
   /* buttons — manga panels; primary is coral→aqua so neither colour owns the CTA */
@@ -3077,13 +3055,13 @@ document.addEventListener("DOMContentLoaded", function () {
     .home-lesson-frame {
       padding: 16px 16px 18px; gap: 14px;
       min-height: 0;
-      flex: 58 1 0;
+      flex: 0 0 auto;
     }
     .home-lesson-stats { gap: 16px; }
     .ltile { padding: 14px 16px 15px; gap: 9px; border-radius: 18px; }
     .ltile .lt-hero .n { font-size: 40px; }
     .ltile .lt-bar { height: 18px; border-radius: 9px; }
-    .home-track-stats { max-height: none; flex: 42 1 0; gap: 12px; }
+    .home-track-stats { max-height: none; flex: 0 0 auto; gap: 12px; }
     .home-track-stats .stat { padding: 14px 14px 12px; }
     .home-track-stats .k { font-size: clamp(1.2rem, 2vw, 1.5rem); }
     .home-track-stats .val { font-size: clamp(1.2rem, 2vw, 1.45rem); }
@@ -3299,12 +3277,12 @@ document.addEventListener("DOMContentLoaded", function () {
       width: 100%;
     }
     .home-lesson-frame {
-      flex: 58 1 0;
+      flex: 0 0 auto;
       width: 100%;
       min-height: 0;
     }
     .home-track-stats {
-      flex: 42 1 0;
+      flex: 0 0 auto;
       width: 100%;
       max-height: none;
     }
@@ -3698,6 +3676,16 @@ document.addEventListener("DOMContentLoaded", function () {
     </div>
     <div id="habit-cycle-bar" data-habit-cycle-slot>Phase 1 · Mechanics Prep · L43</div>
     <div class="washi-top-acts">
+      <button type="button" class="washi-btn ghost washi-signin" id="washi-signin">Sign in to sync</button>
+      <button type="button" class="washi-icon-btn" id="washi-sfx-toggle"
+        aria-label="Mute sound effects" title="SFX on" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5 6 9H3v6h3l5 4V5z"/>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+          <path d="M18 6a8 8 0 0 1 0 12"/>
+        </svg>
+      </button>
       <button type="button" class="washi-icon-btn" id="washi-theme-toggle"
         aria-label="Toggle evening theme" title="Theme">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -3763,11 +3751,11 @@ document.addEventListener("DOMContentLoaded", function () {
           <p class="washi-kicker">直人先生</p>
           <h2>14-day Preply cycle</h2>
           <p>Mechanics → Session 1 live → Synthesis → Session 2 live. Worker 4 fills the scratchpad.</p>
-          <div class="washi-phase" id="habit-phase-switcher">
-            <span data-on="1">Phase 1 · Mechanics</span>
-            <span>Session 1 · Live</span>
-            <span>Phase 2 · Synthesis</span>
-            <span>Session 2 · Live</span>
+          <div class="washi-phase" id="habit-phase-switcher" role="tablist" aria-label="14-day cycle phase">
+            <button type="button" data-on="1">Mechanics Prep</button>
+            <button type="button">Session 1 Live</button>
+            <button type="button">Synthesis &amp; Traps</button>
+            <button type="button">Session 2 Live</button>
           </div>
         </section>
         <section id="habit-reference" class="washi-panel">
@@ -3902,7 +3890,7 @@ function currentLesson() {
   if (_current !== null) return _current;
   const touched = LESSONS.map(l => l.n).filter(n =>
     lessonState(n).overall !== "todo" || grammarScore(n) || (vocabScore(n) || {}).seen);
-  const flagged = (LESSONS.find(l => l.current) || {}).n || null;
+  const flagged = 43;
   return (_current = touched.length ? Math.max(...touched) : flagged);
 }
 
@@ -4387,15 +4375,8 @@ function continueAsGuest() {
    not chosen yet — so an old phone with saves goes straight to the app.
    Also skip while a Google sign-in handoff is in flight. */
 function useWelcomeLanding() {
-  if (cloudUser) return false;
-  if (localStorage.getItem(KEY_GUEST) === "1") return false;
-  if (progressWeight(S) > 0) return false;
-  try {
-    if (localStorage.getItem(KEY_EXPECT_AUTH) === "1") return false;
-    if (sessionStorage.getItem(KEY + ":justSignedIn") === "1") return false;
-    if (/(?:^|[?&])signedin=1(?:&|$)/.test(location.search || "")) return false;
-  } catch (e) {}
-  return true;
+  /* Guest-first: Today's Run is the landing. Sign in lives in the header. */
+  return false;
 }
 
 function renderWelcomeLanding() {
@@ -5568,6 +5549,12 @@ function updateCloudUi() {
   const signOut = document.getElementById("cloudSignOut");
   if (signIn) signIn.hidden = state === "in";
   if (signOut) signOut.hidden = state !== "in";
+  const washiSign = document.getElementById("washi-signin");
+  if (washiSign) {
+    washiSign.hidden = state === "in";
+    washiSign.textContent = state === "pending" ? "Connecting…" : "Sign in to sync";
+    washiSign.disabled = state === "pending";
+  }
 }
 
 function wireCloudSettings() {
@@ -12501,6 +12488,12 @@ function route() {
     /* Choosing Home on purpose dismisses the auto-resume latch; the unfinished
        round still appears as a Pick-it-up card when one is parked. */
     clearActivePlay();
+    try { localStorage.setItem(KEY_GUEST, "1"); } catch (e) {}
+    if (window.HabitEngine && typeof window.HabitEngine.tryRoute === "function") {
+      try {
+        if (window.HabitEngine.tryRoute("#/today")) return;
+      } catch (e) { console.warn(e); }
+    }
     if (useWelcomeLanding()) return renderWelcomeLanding();
     return renderHome();
   }
@@ -12546,6 +12539,7 @@ function washiPlayView() {
 }
 
 function washiWelcomeUp() {
+  if (!useWelcomeLanding()) return false;
   const h = location.hash || "#/";
   if (h !== "#/" && h !== "#" && h !== "") return false;
   const view = document.getElementById("view");
@@ -12703,6 +12697,11 @@ function wireWashiShell() {
     washiApplyTheme(cur === "ink" ? "washi" : "ink");
   });
 
+  const signinBtn = document.getElementById("washi-signin");
+  if (signinBtn) signinBtn.addEventListener("click", () => {
+    if (typeof signInGoogle === "function") signInGoogle();
+  });
+
   const preview = document.getElementById("habit-hanko-preview");
   if (preview) preview.addEventListener("click", () => {
     stampHanko(document.getElementById("habit-hanko-demo"));
@@ -12792,6 +12791,9 @@ function expectingCloudHydrateOnBoot() {
 
 /* Read-only bridge for ES modules (classic `const` is not on window).
    Habit workers must not write legacy progress through this object. */
+window.goto = goto;
+window.signInGoogle = signInGoogle;
+
 window.MNN_LEGACY = {
   getAuth: () => cloudAuth,
   getDb: () => cloudDb,
@@ -12998,6 +13000,6 @@ function wireBotnavScroll() {
   });
 }
 </script>
-<script type="module" src="./js/app.js?v=2.0.2"></script>
+<script type="module" src="./js/app.js?v=2.0.3"></script>
 </body>
 </html>
