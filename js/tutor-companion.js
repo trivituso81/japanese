@@ -22,6 +22,15 @@ import {
   waitForFirebase
 } from "./firebase-store.js";
 import { toRuby } from "./content-adapter.js";
+import {
+  resolveSchedule,
+  configPatchFromSnapshot,
+  formatHeaderLine,
+  lessonRoadmap,
+  persistFields,
+  formatShortDate,
+  addDaysKey
+} from "./schedule-engine.js";
 
 /** Contract mounts — duplicated so this module never circular-imports app.js. */
 const HABIT_MOUNT_IDS = Object.freeze({
@@ -33,7 +42,7 @@ const HABIT_MOUNT_IDS = Object.freeze({
   comboModal: "habit-combo-modal"
 });
 
-export const TUTOR_VERSION = "2.0.0";
+export const TUTOR_VERSION = "2.0.6";
 export const DEFAULT_CURRENT_LESSON = DEFAULT_HABIT_CONFIG.currentLesson; // 43
 export const COMBO_TARGET = 5;
 export const COMBO_SECONDS = 90;
@@ -598,42 +607,28 @@ function defaultCycleFields() {
     consolidationMode: false,
     consolidationStartedIso: "",
     consolidationEndsIso: "",
-    dailyNewCardCap: DEFAULT_HABIT_CONFIG.dailyNewCardCap
+    dailyNewCardCap: DEFAULT_HABIT_CONFIG.dailyNewCardCap,
+    anchorLesson: DEFAULT_CURRENT_LESSON,
+    anchorStartDate: today,
+    sprintOffsetDays: 0,
+    frozenLesson: null,
+    frozenCycleDay: null
   };
 }
 
 export async function loadCycleConfig() {
   const stored = await getHabitConfig();
   const base = { ...defaultCycleFields(), ...(stored || {}) };
-  const today = localDateKey();
-  let day = clampCycleDay(base.cycleDay || 1);
-  if (!base.consolidationMode) {
-    const elapsed = daysBetweenKeys(base.lastCycleTickDate || today, today);
-    if (elapsed > 0) {
-      day = clampCycleDay(day + elapsed);
-    }
-  }
-  const phase = phaseFromDay(day);
-  const nextSessionDays = day < 7 ? (7 - day) : day < 14 ? (14 - day) : 0;
-  const next = {
-    ...base,
-    currentLesson: Number(base.currentLesson) || DEFAULT_CURRENT_LESSON,
-    cycleDay: day,
-    cyclePhase: phase,
-    lastCycleTickDate: today,
-    nextSessionIso: nextSessionDays > 0 ? addDaysIso(nextSessionDays) : (base.nextSessionIso || nowIso())
-  };
-  const changed = next.cycleDay !== base.cycleDay
-    || next.cyclePhase !== base.cyclePhase
-    || next.lastCycleTickDate !== base.lastCycleTickDate;
+  const snap = resolveSchedule(base);
+  const patch = configPatchFromSnapshot(snap);
+  const next = { ...base, ...patch, schedule: snap };
+  const keys = [
+    "currentLesson", "cycleDay", "cyclePhase", "anchorLesson",
+    "anchorStartDate", "sprintOffsetDays", "nextSessionIso", "lastCycleTickDate"
+  ];
+  const changed = keys.some(k => String(next[k] ?? "") !== String(base[k] ?? ""));
   if (changed) {
-    await setHabitConfig({
-      cycleDay: next.cycleDay,
-      cyclePhase: next.cyclePhase,
-      lastCycleTickDate: next.lastCycleTickDate,
-      nextSessionIso: next.nextSessionIso,
-      currentLesson: next.currentLesson
-    });
+    await setHabitConfig(patch);
   }
   return next;
 }
@@ -644,38 +639,81 @@ export async function getCurrentLessonNumber() {
 }
 
 export async function setCycleDay(day, extra = {}) {
+  const cfg = await loadCycleConfig();
   const nextDay = clampCycleDay(day);
-  const phase = phaseFromDay(nextDay);
-  const patch = {
-    cycleDay: nextDay,
-    cyclePhase: phase,
-    lastCycleTickDate: localDateKey(),
+  const today = localDateKey();
+  const cycleStart = addDaysKey(today, 1 - nextDay);
+  const lessonGap = (Number(cfg.currentLesson) - Number(cfg.anchorLesson)) * CYCLE_DAYS;
+  const anchorStartDate = addDaysKey(cycleStart, -(lessonGap + (Number(cfg.sprintOffsetDays) || 0)));
+  await setHabitConfig({
+    anchorStartDate,
+    lastCycleTickDate: today,
     ...extra
-  };
-  const cfg = await setHabitConfig(patch);
-  emit("cycle-changed", { cycleDay: nextDay, cyclePhase: phase, config: cfg });
-  return cfg;
+  });
+  const synced = await loadCycleConfig();
+  emit("cycle-changed", {
+    cycleDay: synced.cycleDay,
+    cyclePhase: synced.cyclePhase,
+    config: synced
+  });
+  return synced;
+}
+
+export async function saveScheduleAnchor({ anchorLesson, anchorStartDate, sprintOffsetDays } = {}) {
+  const cfg = await getHabitConfig();
+  const persist = persistFields({
+    anchorLesson: anchorLesson ?? cfg.anchorLesson,
+    anchorStartDate: anchorStartDate ?? cfg.anchorStartDate,
+    sprintOffsetDays: sprintOffsetDays ?? cfg.sprintOffsetDays ?? 0
+  });
+  await setHabitConfig({
+    ...persist,
+    consolidationMode: false,
+    frozenLesson: null,
+    frozenCycleDay: null
+  });
+  const synced = await loadCycleConfig();
+  emit("cycle-changed", {
+    cycleDay: synced.cycleDay,
+    cyclePhase: synced.cyclePhase,
+    config: synced
+  });
+  await refreshAll();
+  return synced;
 }
 
 export async function toggleConsolidationSprint(force) {
-  const cfg = await getHabitConfig();
+  const cfg = await loadCycleConfig();
   const on = typeof force === "boolean" ? force : !cfg.consolidationMode;
+  if (on === !!cfg.consolidationMode) {
+    return cfg;
+  }
+  const snap = resolveSchedule(cfg);
   const patch = on
     ? {
       consolidationMode: true,
       consolidationStartedIso: nowIso(),
       consolidationEndsIso: addDaysIso(CYCLE_DAYS),
-      dailyNewCardCap: 0
+      dailyNewCardCap: 0,
+      sprintOffsetDays: (Number(cfg.sprintOffsetDays) || 0) + CYCLE_DAYS,
+      frozenLesson: snap.currentLesson,
+      frozenCycleDay: snap.cycleDay
     }
     : {
       consolidationMode: false,
       consolidationStartedIso: "",
       consolidationEndsIso: "",
-      dailyNewCardCap: DEFAULT_HABIT_CONFIG.dailyNewCardCap
+      dailyNewCardCap: DEFAULT_HABIT_CONFIG.dailyNewCardCap,
+      frozenLesson: null,
+      frozenCycleDay: null
     };
-  const next = await setHabitConfig(patch);
+  await setHabitConfig(patch);
+  const next = await loadCycleConfig();
   emit("consolidation-changed", { consolidationMode: on, config: next });
   await refreshNaoAndCompanion();
+  try {
+    window.dispatchEvent(new CustomEvent("mnn:schedule", { detail: { config: next } }));
+  } catch (e) { /* ignore */ }
   return next;
 }
 
@@ -689,14 +727,19 @@ export async function advanceToNextLesson() {
     return { ok: false, reason: "complete", config: cfg };
   }
   const nextLesson = current + 1;
-  const next = await setHabitConfig({
+  await setHabitConfig({
+    anchorLesson: nextLesson,
+    anchorStartDate: localDateKey(),
+    sprintOffsetDays: Number(cfg.sprintOffsetDays) || 0,
     currentLesson: nextLesson,
     cycleDay: 1,
     cyclePhase: CYCLE_PHASES.P1,
     cycleAnchorDate: localDateKey(),
     lastCycleTickDate: localDateKey(),
-    nextSessionIso: addDaysIso(6)
+    frozenLesson: null,
+    frozenCycleDay: null
   });
+  const next = await loadCycleConfig();
   await loadLessonMastery(nextLesson);
   await loadTutorCycle(nextLesson);
   emit("lesson-advanced", { from: current, to: nextLesson, config: next });
@@ -1231,13 +1274,16 @@ function coldOpenMarkup(cfg, cycle, radar) {
 
 function sessionTwoMarkup(cfg) {
   if (cfg.cyclePhase !== CYCLE_PHASES.S2) return "";
+  const snap = cfg.schedule || resolveSchedule(cfg);
   const next = Math.min(50, (Number(cfg.currentLesson) || DEFAULT_CURRENT_LESSON) + 1);
   const blocked = cfg.consolidationMode || Number(cfg.currentLesson) >= 50;
+  const nextStart = blocked ? "" : addDaysKey(snap.cycleStartDate, CYCLE_DAYS);
   return `<section class="mnn-tc-card">
     <h4>Session 2 live</h4>
     <p>Walk the combo list with 直人先生, then stamp spoken patterns that landed unprompted.</p>
+    ${nextStart ? `<p class="mnn-tc-hint">L${next} starts ${esc(formatShortDate(nextStart))} unless you re-anchor today.</p>` : ""}
     <button type="button" class="mnn-tc-btn mnn-tc-btn-primary" data-action="advance-lesson" ${blocked ? "disabled" : ""}>
-      Advance to Lesson ${next}
+      Re-anchor at Lesson ${next} today
     </button>
     ${cfg.consolidationMode ? "<p class='mnn-tc-hint'>Consolidation sprint pauses new-lesson advancement.</p>" : ""}
   </section>`;
@@ -1295,25 +1341,56 @@ function companionMarkup(cfg, mastery, cycle) {
 }
 
 function phaseSwitcherMarkup(cfg) {
-  const phase = cfg.cyclePhase || phaseFromDay(cfg.cycleDay || 1);
-  const items = [
-    { phase: CYCLE_PHASES.P1, day: 1, label: "Mechanics Prep" },
-    { phase: CYCLE_PHASES.S1, day: 7, label: "Session 1 Live" },
-    { phase: CYCLE_PHASES.P2, day: 8, label: "Synthesis & Traps" },
-    { phase: CYCLE_PHASES.S2, day: 14, label: "Session 2 Live" }
-  ];
+  const snap = cfg.schedule || resolveSchedule(cfg);
+  const ranges = snap.phaseRanges || [];
   return `<div class="mnn-tc-phases" role="tablist" aria-label="14-day cycle phase">
-    ${items.map(it => {
-      const on = it.phase === phase;
-      return `<button type="button" class="mnn-tc-phase${on ? " is-on" : ""}" data-action="set-phase" data-day="${it.day}" aria-pressed="${on ? "true" : "false"}">${esc(it.label)}</button>`;
+    ${ranges.map(it => {
+      const on = it.id === snap.cyclePhase;
+      return `<div class="mnn-tc-phase${on ? " is-on" : ""}" role="tab" aria-selected="${on ? "true" : "false"}">
+        <span class="mnn-tc-phase-code">${esc(it.code)}</span>
+        <span class="mnn-tc-phase-label">${esc(it.label)}</span>
+        <span class="mnn-tc-phase-dates">${esc(it.rangeLabel)}</span>
+      </div>`;
     }).join("")}
   </div>`;
+}
+
+function scheduleLinkMarkup(cfg) {
+  const snap = cfg.schedule || resolveSchedule(cfg);
+  const future = snap.futureStart
+    ? `<p class="mnn-tc-hint">Starts in ${snap.countdownDays} day${snap.countdownDays === 1 ? "" : "s"}. Lesson locked at L${snap.currentLesson}; previewing Day 1.</p>`
+    : "";
+  return `<section class="mnn-tc-card mnn-tc-schedule-link">
+    <p class="mnn-tc-kicker">Single-anchor calendar</p>
+    <p>Day 1 of L${snap.anchorLesson} is ${esc(formatShortDate(snap.anchorStartDate))}. Next Nao-san: ${esc(formatShortDate(snap.nextNaoSanDate))}.</p>
+    ${future}
+    <button type="button" class="mnn-tc-btn" data-action="open-schedule">Set 14-day schedule</button>
+  </section>`;
+}
+
+function roadmapMarkup(cfg) {
+  const snap = cfg.schedule || resolveSchedule(cfg);
+  const from = snap.anchorLesson;
+  const rows = lessonRoadmap(cfg, snap.today, from, 50);
+  return `<section class="mnn-tc-roadmap" aria-label="Lesson date roadmap">
+    <h3>Roadmap L${from}–L50</h3>
+    <p class="mnn-tc-hint">Each lesson is 14 days from ${esc(formatShortDate(snap.anchorStartDate))}.</p>
+    <ol class="mnn-tc-roadmap-list">
+      ${rows.map(r => `<li class="${r.current ? "is-current" : r.past ? "is-past" : ""}">
+        <strong>L${r.lessonId}</strong>
+        <span>${esc(r.rangeLabel)}</span>
+        <span class="mnn-tc-roadmap-live">Nao ${esc(formatShortDate(r.session1Date))} · ${esc(formatShortDate(r.session2Date))}</span>
+        ${r.current ? "<em>now</em>" : ""}
+      </li>`).join("")}
+    </ol>
+  </section>`;
 }
 
 function naoMarkup(cfg, mastery, cycle, radar) {
   return `<div class="mnn-tc-nao mnn-tc-dialogue" data-lesson-id="${cfg.currentLesson}">
     <p class="mnn-tc-speaker">直人先生</p>
     ${cycleBarMarkup(cfg)}
+    ${scheduleLinkMarkup(cfg)}
     ${phaseSwitcherMarkup(cfg)}
     <section class="mnn-tc-card mnn-tc-current">
       <p class="mnn-tc-kicker">Current lesson</p>
@@ -1431,8 +1508,18 @@ function injectStyles() {
 .mnn-tc-icon{border:0;background:none;font-size:24px;cursor:pointer;line-height:1;color:var(--washi-ink,#1c1917)}
 .mnn-tc-timeout .mnn-tc-timer strong{color:var(--washi-shield,${AMBER})}
 .mnn-tc-phases{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mnn-tc-phase{appearance:none;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-card,#fff);color:var(--washi-muted,#78716c);border-radius:12px;padding:10px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer;text-align:left}
+.mnn-tc-phase{appearance:none;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-card,#fff);color:var(--washi-muted,#78716c);border-radius:12px;padding:10px 12px;font:inherit;font-size:12px;font-weight:650;text-align:left;display:grid;gap:2px}
 .mnn-tc-phase.is-on{border-color:var(--washi-accent,${INDIGO});color:var(--washi-accent,${INDIGO});background:var(--washi-accent-soft,#eef2ff)}
+.mnn-tc-phase-code{font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.mnn-tc-phase-dates{font-size:11px;font-weight:500;color:var(--washi-muted,#78716c)}
+.mnn-tc-phase.is-on .mnn-tc-phase-dates{color:var(--washi-accent,${INDIGO})}
+.mnn-tc-roadmap{display:grid;gap:8px;margin:0 0 16px}
+.mnn-tc-roadmap-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mnn-tc-roadmap-list li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:8px 12px;border:1px solid var(--washi-hairline,#E7E5E4);border-radius:12px;background:var(--washi-card,#fff);font-size:13px}
+.mnn-tc-roadmap-list li.is-current{border-color:var(--washi-accent,${INDIGO})}
+.mnn-tc-roadmap-list em{font-style:normal;color:var(--washi-accent,${INDIGO});font-size:11px;font-weight:700}
+.mnn-tc-roadmap-live{grid-column:1/-1;font-size:11px;color:var(--washi-muted,#78716c)}
+@media(min-width:720px){.mnn-tc-roadmap-live{grid-column:auto}}
 #habit-combo-modal[hidden]{display:none !important}
 html[data-washi-theme="ink"] .mnn-tc-btn-primary{color:#111317}
 html[data-washi-theme="ink"] .mnn-tc-pill.is-on{color:#111317}
@@ -1508,6 +1595,13 @@ export async function paintLessons(root) {
       card.classList.toggle("is-hidden", gapRadarOnly && !radar);
       card.setAttribute("data-gap", radar ? "1" : "0");
     });
+    if (!el.querySelector(".mnn-tc-roadmap")) {
+      const cfg = await loadCycleConfig();
+      const toolbar = el.querySelector(".mnn-tc-toolbar");
+      const html = roadmapMarkup(cfg);
+      if (toolbar) toolbar.insertAdjacentHTML("afterend", html);
+      else el.insertAdjacentHTML("afterbegin", html);
+    }
     bindRoot(el);
     return el;
   }
@@ -1517,7 +1611,8 @@ export async function paintLessons(root) {
   const empty = gapRadarOnly && !visible.length
     ? `<p class="mnn-tc-empty" data-gap-empty>No JLPT-ready lessons still waiting on live speech with Nao-san.</p>`
     : "";
-  el.innerHTML = `<div class="mnn-tc-lessons">${lessonsToolbarMarkup()}<div class="mnn-tc-grid">${cards}${empty}</div></div>`;
+  const cfg = await loadCycleConfig();
+  el.innerHTML = `<div class="mnn-tc-lessons">${lessonsToolbarMarkup()}${roadmapMarkup(cfg)}<div class="mnn-tc-grid">${cards}${empty}</div></div>`;
   bindRoot(el);
   return el;
 }
@@ -1526,8 +1621,16 @@ export async function paintCycleBar(root) {
   const el = root || document.querySelector("[data-habit-cycle-slot]");
   if (!el) return null;
   const cfg = await loadCycleConfig();
-  if (el.matches("[data-habit-cycle-slot]")) el.innerHTML = cycleBarMarkup(cfg);
-  else el.innerHTML = cycleBarMarkup(cfg);
+  const snap = cfg.schedule || resolveSchedule(cfg);
+  const line = formatHeaderLine(snap);
+  const status = document.getElementById("washi-schedule-status");
+  if (el.matches("[data-habit-cycle-slot]")) {
+    if (status) status.textContent = line;
+    else el.textContent = line;
+    el.title = line;
+  } else {
+    el.innerHTML = cycleBarMarkup(cfg);
+  }
   return el;
 }
 
@@ -1572,6 +1675,10 @@ async function onRootClick(ev) {
     const day = Number(action.getAttribute("data-day"));
     await setCycleDay(day);
     await refreshAll();
+  } else if (name === "open-schedule") {
+    if (window.HabitEngine && typeof window.HabitEngine.openScheduleSettings === "function") {
+      window.HabitEngine.openScheduleSettings();
+    }
   }
 }
 
@@ -1700,6 +1807,7 @@ export function getTutorApi() {
     isGapRadarLesson,
     hankoUnlocked,
     loadCycleConfig,
+    saveScheduleAnchor,
     setCycleDay,
     phaseFromDay,
     cyclePacingHalf,
