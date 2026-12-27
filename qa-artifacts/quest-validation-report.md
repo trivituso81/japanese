@@ -2,6 +2,7 @@
 - **Target URL:** `http://127.0.0.1:4173/#/quest` (local 8/8). Live re-run against `https://trivituso81.github.io/japanese/#/quest` after Pages picks up this SHA.
 - **Viewport:** Chromium 1120x760 hasTouch/isMobile (iPhone Duo unfolded landscape). Portrait 390x844, desktop 1280x800, and WebKit extra passes skipped per scope cut. No extra viewports.
 - **Timestamp:** `2026-12-27T23:22:43.459Z` (America/New_York 6:22 PM)
+- **SHA:** `f953524400f4fdf175ed394ae8df9ed669444640`
 - **Cache-bust:** `2.2.1`
 - **Score:** **8 / 8 Gates** · 66 / 66 automated checks passed
 
