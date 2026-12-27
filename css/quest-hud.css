@@ -33,6 +33,7 @@
 }
 
 #habit-quest[data-quest-mode="battle"] #quest-canvas,
+#habit-quest[data-quest-mode="battle"] #quest-canvas-stage,
 #habit-quest[data-quest-mode="battle"] #quest-overworld-cmd,
 #habit-quest[data-quest-mode="battle"] #quest-dpad {
   display: none;
@@ -48,7 +49,13 @@
   gap: 8px;
 }
 
-#quest-canvas {
+#quest-canvas-stage {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+#quest-canvas,
+#quest-pixel-canvas {
   width: 640px;
   max-width: 100%;
   height: auto;
@@ -59,6 +66,7 @@
   border: 3px solid #e8d5a3;
   border-radius: 4px;
   flex: 0 0 auto;
+  display: block;
 }
 
 .quest-dock {
@@ -105,7 +113,8 @@
 .quest-wide,
 #quest-talk button,
 #quest-shrine button,
-#quest-dojo button {
+#quest-dojo button,
+#quest-rula button {
   min-height: 48px;
   min-width: 48px;
   font: inherit;
@@ -166,13 +175,56 @@
   align-items: center;
   gap: 8px;
 }
+.quest-ring-wrap[data-ring-state="calm"] #spoken-tension-ring {
+  stroke: var(--accent-indigo, #3B5BDB);
+}
+.quest-ring-wrap[data-ring-state="warn"] #spoken-tension-ring {
+  stroke: var(--accent-gold, #d4a017);
+}
+.quest-ring-wrap[data-ring-state="overtime"] #spoken-tension-ring {
+  stroke: var(--accent-crimson, #e11d48);
+}
+.quest-ring-wrap[data-ring-state="frozen"] #spoken-tension-ring {
+  stroke: var(--accent-jade, #0f9f6e);
+}
+.quest-ring-wrap[data-ring-state="paused"] #spoken-tension-ring {
+  stroke: var(--accent-cyan, #22d3ee);
+}
 .quest-ring-wrap[data-ring-state="frozen"] #spoken-timer-label {
   color: var(--accent-jade, #0f9f6e);
   font-weight: 800;
 }
 .quest-ring-wrap[data-ring-state="paused"] #spoken-timer-label {
-  color: #f59e0b;
+  color: var(--accent-cyan, #22d3ee);
   font-weight: 800;
+}
+
+.smart-ruby rt {
+  filter: blur(4px);
+  user-select: none;
+}
+.quest-battle.ruby-revealed .smart-ruby rt,
+.smart-ruby:active rt {
+  filter: none;
+}
+
+.quest-hit {
+  background: var(--accent-jade-soft, #c6f6d5) !important;
+  color: var(--accent-jade, #0f9f6e) !important;
+  border-color: var(--accent-jade, #0f9f6e) !important;
+}
+.quest-trap {
+  background: var(--accent-gold-soft, #fef3c7) !important;
+  color: var(--accent-gold, #d4a017) !important;
+  border-color: var(--accent-gold, #d4a017) !important;
+}
+
+.rula-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-height: 46vh;
+  overflow: auto;
 }
 
 .quest-chip {
@@ -225,7 +277,7 @@ body.washi-shell.washi-habit-page:has(#habit-root[data-habit-tab="quest"]) .wrap
   overflow: hidden;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1100px) and (pointer: fine) {
   #habit-root[data-habit-tab="quest"] {
     --stage-h: calc(100dvh - var(--washi-chrome) - 64px - 16px);
   }

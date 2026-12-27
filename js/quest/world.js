@@ -161,7 +161,8 @@ export const MAPS = {
     entities: [
       { id: "watcher_a", kind: "npc", x: 3, y: 8, sprite: "npc", name: "見張り", line: "あしたは　あめが　ふりそうです。" },
       { id: "watcher_b", kind: "npc", x: 5, y: 10, sprite: "npc", name: "ソラ", line: "ちょっと　行って来ます。" },
-      { id: "noticeboard", kind: "notice", x: 8, y: 8, sprite: "notice", name: "掲示板", line: "Stormfront Spire — 降将フリソウが待つ。" },
+      { id: "watcher_c", kind: "npc", x: 6, y: 8, sprite: "npc", name: "ヒナ", line: "この空は　よさそうです。" },
+      { id: "noticeboard", kind: "notice", x: 8, y: 8, sprite: "notice", name: "掲示板", line: "Vます + そうです。いい → よさそうです。Vて来ます。Stormfront Spire: 降将フリソウ。" },
       { id: "mart", kind: "mart", x: 10, y: 7, sprite: "npc", name: "よろず屋", line: "道具屋は Phase 2 で開きます。" },
       { id: "inn", kind: "inn", x: 11, y: 7, sprite: "npc", name: "宿屋", line: "空の宿は Phase 2 です。" },
       { id: "shrine", kind: "shrine", x: 12, y: 4, sprite: "shrine", name: "祠", line: "兆しの祠。四段鍛錬。" },
@@ -351,9 +352,12 @@ export function createWorldRenderer(canvas) {
       for (const e of map.entities || []) {
         const dx = e.x * TILE - camX;
         const dy = e.y * TILE - camY - 2;
+        const tileSprites = new Set(["notice", "shrine", "dojo", "stairs", "door", "path", "wood", "spire"]);
         const src = e.sprite === "furisou" || e.sprite === "kage"
           ? monsterSrc(e.sprite)
-          : spriteSrc(e.sprite || "npc");
+          : tileSprites.has(e.sprite)
+            ? tileSrc(e.sprite)
+            : spriteSrc(e.sprite || "npc");
         const im = loadImg(src);
         if (im && im.complete && im.naturalWidth) ctx.drawImage(im, dx, dy, TILE, TILE);
         else {

@@ -1,7 +1,7 @@
 /**
  * DQ command battle: たたかう じゅもん ぼうぎょ どうぐ にげる.
  * Conjugation 2×3 pad, 4-pill cloze, 8s spoken ring, Active Defense 3 pills.
- * Never mounts an <input> (no Safari keyboard).
+ * Never mounts an <input> (no Safari keyboard on coarse pointer combat).
  */
 import { SpokenTimer } from "../spoken-timer.js";
 import { TutorialEngine } from "../tutorial-engine.js";
@@ -16,10 +16,23 @@ const COMMANDS = [
   { id: "run", label: "にげる" }
 ];
 
+const RUBY_PAIRS = [
+  ["学生", "がくせい"], ["先生", "せんせい"], ["雨", "あめ"],
+  ["降", "ふ"], ["行", "い"], ["来", "き"], ["空", "そら"]
+];
+
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[ch]));
+}
+
+function withRuby(s) {
+  let out = esc(s);
+  for (const [k, r] of RUBY_PAIRS) {
+    out = out.split(k).join(`<ruby class="smart-ruby">${k}<rt>${r}</rt></ruby>`);
+  }
+  return out;
 }
 
 function shuffle(arr, rng) {
@@ -35,7 +48,7 @@ function promptChoices(prompt, n) {
   const raw = (prompt.choices || []).map(String);
   const accept = (prompt.accept || [])[0];
   if (accept && !raw.some(c => c === accept)) raw.unshift(accept);
-  const unique = [...new Set(raw)];
+  const unique = [...new Set(raw)].filter(c => c && c !== "—" && c !== "–");
   return unique.slice(0, n);
 }
 
@@ -44,31 +57,11 @@ export function createBattle(opts) {
   const onResolve = opts.onResolve || (async () => {});
   const onEnd = opts.onEnd || (() => {});
   let state = null;
+  let seq = 0;
 
   function monsterHpBar(m) {
     const pct = Math.max(0, Math.round(100 * m.hp / m.maxHp));
     return `<div class="quest-hp" aria-label="HP ${m.hp}/${m.maxHp}"><i style="width:${pct}%"></i></div>`;
-  }
-
-  function renderMenu() {
-    const m = state.monster;
-    const pal = m.palette || "base";
-    root.innerHTML = `
-      <div class="quest-battle" data-phase="menu">
-        <div class="dq-window quest-battle-art pal-${esc(pal)}" id="quest-battle-art">
-          <img src="${esc(m.spriteUrl || "")}" alt="" width="64" height="64" class="quest-mon-img pal-${esc(pal)}">
-          <p class="quest-mon-name">${esc(m.nameJp || m.name)}</p>
-          ${monsterHpBar(m)}
-        </div>
-        <div class="dq-window" id="quest-battle-log">${esc(state.log)}</div>
-        <div class="quest-cmd" id="quest-battle-menu" role="group" aria-label="Battle commands">
-          ${COMMANDS.map(c => `<button type="button" data-cmd="${c.id}">${c.label}</button>`).join("")}
-        </div>
-      </div>`;
-    root.querySelectorAll("[data-cmd]").forEach(btn => {
-      btn.addEventListener("click", () => onCommand(btn.getAttribute("data-cmd")));
-    });
-    requestAnimationFrame(() => TutorialEngine.maybeTrigger("tut_quest_battle_menu"));
   }
 
   function ringMarkup() {
@@ -95,23 +88,55 @@ export function createBattle(opts) {
     return ms;
   }
 
+  function toggleFurigana() {
+    const battleEl = root.querySelector(".quest-battle");
+    if (!battleEl) return;
+    battleEl.classList.toggle("ruby-revealed");
+  }
+
+  function bindAnswers(prompt, extra) {
+    root.querySelectorAll("[data-ans]").forEach(btn => {
+      btn.addEventListener("click", () => submitAnswer(btn.getAttribute("data-ans"), prompt, extra || {}));
+    });
+  }
+
+  function renderMenu() {
+    const m = state.monster;
+    const pal = m.palette || "base";
+    root.innerHTML = `
+      <div class="quest-battle" data-phase="menu">
+        <div class="dq-window quest-battle-art pal-${esc(pal)}" id="quest-battle-art">
+          <img src="${esc(m.spriteUrl || "")}" alt="" width="64" height="64" class="quest-mon-img pal-${esc(pal)}">
+          <p class="quest-mon-name">${esc(m.nameJp || m.name)}</p>
+          ${monsterHpBar(m)}
+        </div>
+        <div class="dq-window" id="quest-battle-log">${esc(state.log)}</div>
+        ${ringMarkup()}
+        <div class="quest-cmd" id="quest-battle-menu" role="group" aria-label="Battle commands">
+          ${COMMANDS.map(c => `<button type="button" data-cmd="${c.id}">${c.label}</button>`).join("")}
+        </div>
+      </div>`;
+    root.querySelectorAll("[data-cmd]").forEach(btn => {
+      btn.addEventListener("click", () => onCommand(btn.getAttribute("data-cmd")));
+    });
+    startRing();
+    requestAnimationFrame(() => TutorialEngine.maybeTrigger("tut_quest_battle_menu"));
+  }
+
   function renderSpoken(prompt) {
     const pills = promptChoices(prompt, 6);
-    while (pills.length < 6) pills.push("—");
     state.phase = "spoken";
     root.innerHTML = `
       <div class="quest-battle" data-phase="spoken">
-        <div class="dq-window">${esc(prompt.promptEn || "Speak the Japanese.")}</div>
+        <div class="dq-window">${esc(prompt.promptEn || "Speak the Japanese.")}<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span></div>
         ${ringMarkup()}
         <div class="conj-pad" role="group" aria-label="Conjugation pad">
-          ${pills.map((p, i) => `<button type="button" data-ans="${esc(p)}" ${p === "—" ? "disabled" : ""}>${esc(p)}</button>`).join("")}
+          ${pills.map((p) => `<button type="button" data-ans="${esc(p)}">${esc(p)}</button>`).join("")}
         </div>
       </div>`;
     startRing();
     if (prompt.promptJp) speakJa(prompt.promptJp);
-    root.querySelectorAll("[data-ans]").forEach(btn => {
-      btn.addEventListener("click", () => submitAnswer(btn.getAttribute("data-ans"), prompt));
-    });
+    bindAnswers(prompt);
     if (state.bucket === "bounty") {
       requestAnimationFrame(() => TutorialEngine.maybeTrigger("tut_quest_bounty"));
     }
@@ -119,20 +144,17 @@ export function createBattle(opts) {
 
   function renderCloze(prompt) {
     const pills = promptChoices(prompt, 4);
-    while (pills.length < 4) pills.push("—");
     state.phase = "cloze";
     root.innerHTML = `
       <div class="quest-battle" data-phase="cloze">
-        <div class="dq-window">${esc(prompt.promptEn || "")}<br><span class="jp-text">${esc(prompt.sentence || prompt.promptJp || "")}</span></div>
+        <div class="dq-window">${esc(prompt.promptEn || "")}<br><span class="jp-text">${withRuby(prompt.sentence || prompt.promptJp || "")}</span></div>
         ${ringMarkup()}
         <div class="cloze-pills" role="group" aria-label="Cloze">
-          ${pills.map(p => `<button type="button" data-ans="${esc(p)}" ${p === "—" ? "disabled" : ""}>${esc(p)}</button>`).join("")}
+          ${pills.map(p => `<button type="button" data-ans="${esc(p)}">${esc(p)}</button>`).join("")}
         </div>
       </div>`;
     startRing();
-    root.querySelectorAll("[data-ans]").forEach(btn => {
-      btn.addEventListener("click", () => submitAnswer(btn.getAttribute("data-ans"), prompt));
-    });
+    bindAnswers(prompt);
   }
 
   function renderConj(prompt) {
@@ -145,16 +167,14 @@ export function createBattle(opts) {
     state.phase = "conj";
     root.innerHTML = `
       <div class="quest-battle" data-phase="conj">
-        <div class="dq-window">${esc(prompt.promptEn || "Produce the form.")}</div>
+        <div class="dq-window">${esc(prompt.promptEn || "Produce the form.")}<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span></div>
         ${ringMarkup()}
         <div class="conj-pad" role="group" aria-label="Conjugation 2x3">
           ${pills.slice(0, 6).map(p => `<button type="button" data-ans="${esc(p)}">${esc(p)}</button>`).join("")}
         </div>
       </div>`;
     startRing();
-    root.querySelectorAll("[data-ans]").forEach(btn => {
-      btn.addEventListener("click", () => submitAnswer(btn.getAttribute("data-ans"), prompt));
-    });
+    bindAnswers(prompt);
   }
 
   function renderActiveDefense(prompt) {
@@ -165,7 +185,7 @@ export function createBattle(opts) {
     state.phase = "ad";
     root.innerHTML = `
       <div class="quest-battle" data-phase="ad">
-        <div class="dq-window">Active Defense — 意味を選べ</div>
+        <div class="dq-window">Active Defense: 意味を選べ<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span></div>
         ${ringMarkup()}
         <div class="ad-pills" id="quest-active-defense" role="group" aria-label="Active Defense">
           ${pills.map(p => `<button type="button" data-ans="${esc(p)}">${esc(p)}</button>`).join("")}
@@ -173,9 +193,7 @@ export function createBattle(opts) {
       </div>`;
     startRing();
     if (prompt.promptJp) speakJa(prompt.promptJp);
-    root.querySelectorAll("[data-ans]").forEach(btn => {
-      btn.addEventListener("click", () => submitAnswer(btn.getAttribute("data-ans"), prompt, { english: true }));
-    });
+    bindAnswers(prompt, { english: true, justGuard: true });
     requestAnimationFrame(() => TutorialEngine.maybeTrigger("tut_quest_active_defense"));
   }
 
@@ -198,22 +216,35 @@ export function createBattle(opts) {
       });
     }
     const outcome = calculateTurnOutcome({ grade, responseMs: ms });
-    const dmg = Math.max(0, Math.round((state.monster.atk || 6) * (outcome.hit ? 0 : 1)));
-    const deal = Math.max(0, Math.round(8 * (outcome.damageMult || 0)));
-    if (outcome.crit) sfx("crit");
-    else if (outcome.hit) sfx("hit");
-    else sfx("miss");
-    state.monster.hp = Math.max(0, state.monster.hp - deal);
-    if (!outcome.hit) state.playerHp = Math.max(0, state.playerHp - Math.max(3, dmg));
-    state.log = outcome.crit ? "会心！ Critical!"
-      : outcome.graze ? "かすり。 Graze."
-      : outcome.hit ? (outcome.overtime ? "遅い… Overtime." : "当たり！")
-      : "ミス！";
+    const incoming = Math.max(3, state.monster.atk || 6);
+    if (extra.justGuard) {
+      const taken = outcome.hit ? Math.round(incoming * 0.30) : incoming;
+      state.playerHp = Math.max(0, state.playerHp - taken);
+      state.log = outcome.hit ? "Just Guard 70%" : "ガード失敗";
+      if (outcome.hit) sfx("ok");
+      else sfx("miss");
+      const btn = root.querySelector(`[data-ans="${CSS.escape(raw)}"]`);
+      if (btn) btn.classList.add(outcome.hit ? "quest-hit" : "quest-trap");
+    } else {
+      const deal = Math.max(0, Math.round(8 * (outcome.damageMult || 0)));
+      if (outcome.crit) sfx("crit");
+      else if (outcome.hit) sfx("hit");
+      else sfx("miss");
+      state.monster.hp = Math.max(0, state.monster.hp - deal);
+      if (!outcome.hit) state.playerHp = Math.max(0, state.playerHp - incoming);
+      state.log = outcome.crit ? "会心！ Critical!"
+        : outcome.graze ? "かすり。 Graze."
+        : outcome.hit ? (outcome.overtime ? "遅い… Overtime." : "当たり！")
+        : "ミス！";
+      const btn = root.querySelector(`[data-ans="${CSS.escape(raw)}"]`);
+      if (btn) btn.classList.add(outcome.hit ? "quest-hit" : "quest-trap");
+    }
     try {
-      await onResolve({ prompt, grade, outcome, responseMs: ms, monster: state.monster });
+      await onResolve({ prompt, grade, outcome, responseMs: ms, monster: state.monster, justGuard: !!extra.justGuard });
     } catch (e) {
       console.warn("[quest] onResolve", e);
     }
+    const mySeq = state.seq;
     if (state.playerHp <= 0) {
       sfx("wipe");
       onEnd({ result: "wipe", state });
@@ -224,6 +255,8 @@ export function createBattle(opts) {
       onEnd({ result: "win", state, gold: 4, xp: 6 });
       return;
     }
+    await new Promise((r) => setTimeout(r, 850));
+    if (!state || state.seq !== mySeq) return;
     state.busy = false;
     renderMenu();
   }
@@ -255,9 +288,29 @@ export function createBattle(opts) {
     else renderSpoken(prompt);
   }
 
+  function handleKey(e) {
+    if (!state) return;
+    const k = e.key;
+    if (k === "f" || k === "F") {
+      e.preventDefault();
+      toggleFurigana();
+      return;
+    }
+    if (k >= "1" && k <= "4") {
+      e.preventDefault();
+      const idx = Number(k) - 1;
+      const cmds = root.querySelectorAll("[data-cmd]");
+      const ans = root.querySelectorAll("[data-ans]");
+      if (state.phase === "menu" && cmds[idx]) cmds[idx].click();
+      else if (ans[idx]) ans[idx].click();
+    }
+  }
+
   return {
     start({ prompt, monster, playerHp, lessonId, bucket }) {
+      seq += 1;
       state = {
+        seq,
         prompt,
         monster: { atk: 5, ...monster, maxHp: monster.maxHp || monster.hp, hp: monster.hp },
         playerHp,
@@ -270,8 +323,16 @@ export function createBattle(opts) {
       renderMenu();
     },
     playerHp() { return state ? state.playerHp : 0; },
+    bucket() { return state ? state.bucket : "active"; },
     isOpen() { return !!state; },
+    handleKey,
+    submit(raw) {
+      if (!state) return;
+      const extra = state.phase === "ad" ? { english: true, justGuard: true } : {};
+      return submitAnswer(raw, state.prompt, extra);
+    },
     abort() {
+      seq += 1;
       state = null;
       SpokenTimer.cancel && SpokenTimer.cancel();
       root.innerHTML = "";

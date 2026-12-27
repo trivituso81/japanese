@@ -12,6 +12,7 @@ import {
   buildPools,
   applyStrikeToFsrs,
   pushNaoWatchlist,
+  removeNaoWatchlist,
   todaySummarySafe,
   setSprint,
   scheduleSnapshot,
@@ -36,6 +37,7 @@ let save = null;
 let map = null;
 let renderer = null;
 let battle = null;
+let lastBucket = "active";
 let director = null;
 let walkQueue = [];
 let logLine = "";
@@ -100,22 +102,26 @@ function monsterFor(prompt, bucket) {
   if (prompt && /furisou|降将/.test(prompt.id || "")) id = "furisou";
   if (prompt && /kage|gatekeeper/.test(prompt.id || prompt.family || "")) id = "kage_meishi";
   const arch = archetypeById(id) || { id, name: "Slime", nameJp: "スライム", sprite: "slime", hp: 10, palette: "base" };
+  let palette = arch.palette || "base";
+  if (bucket === "due") palette = "veteran_n4";
+  if (bucket === "bounty") palette = "metal_wanted";
   return {
     ...arch,
     hp: arch.hp,
     maxHp: arch.hp,
+    palette,
     spriteUrl: monsterSrc(arch.sprite || "slime")
   };
 }
 
 async function beginBattle(prompt, bucket, opts = {}) {
   if (!prompt) {
-    setLog("Encounter skipped — no card.");
+    setLog("Encounter skipped: no card.");
     return;
   }
   mode = "battle";
+  lastBucket = bucket || "active";
   startBgm("battle");
-  const mount = hud().querySelector("#quest-battle-slot");
   battle.start({
     prompt: { ...prompt, lessonId: map.lessonId || save.lessonId },
     monster: opts.monster || monsterFor(prompt, bucket),
@@ -143,6 +149,15 @@ async function onBattleResolve({ prompt, outcome, responseMs }) {
       });
       window.__questWatchlist = list;
     } catch (e) { /* guest */ }
+  } else if (lastBucket === "bounty" && outcome.hit && !outcome.overtime) {
+    save.bountyHits = save.bountyHits || {};
+    save.bountyHits[cardId] = (save.bountyHits[cardId] || 0) + 1;
+    if (save.bountyHits[cardId] >= 2) {
+      try {
+        const list = await removeNaoWatchlist(cardId);
+        window.__questWatchlist = list;
+      } catch (e) { /* guest */ }
+    }
   }
   if (typeof onTodayRefresh === "function") {
     try { await onTodayRefresh(); } catch (e) {}
@@ -170,8 +185,9 @@ function onBattleEnd(ev) {
     return;
   }
   if (ev.result === "win") {
-    save.gold = (save.gold || 0) + (ev.gold || 0);
-    save.xp = (save.xp || 0) + (ev.xp || 0);
+    const bountyMult = lastBucket === "bounty" ? 3 : 1;
+    save.gold = (save.gold || 0) + ((ev.gold || 0) * bountyMult);
+    save.xp = (save.xp || 0) + ((ev.xp || 0) * bountyMult);
     if (ev.state) save.hp = ev.state.playerHp;
     setLog("たたかい に かった！");
   } else {
@@ -224,6 +240,7 @@ function followWalk() {
 function interact() {
   if (mode === "talk") {
     closeTalk();
+    closeRula();
     return;
   }
   if (mode !== "overworld") return;
@@ -237,8 +254,16 @@ function interact() {
 }
 
 function handleEntity(ent) {
-  if (ent.kind === "npc" || ent.kind === "notice" || ent.kind === "mart" || ent.kind === "inn") {
+  if (ent.kind === "npc" || ent.kind === "notice") {
     openTalk(ent.name, ent.line);
+    return;
+  }
+  if (ent.kind === "mart") {
+    openShop();
+    return;
+  }
+  if (ent.kind === "inn") {
+    openInn();
     return;
   }
   if (ent.kind === "shrine") {
@@ -250,6 +275,11 @@ function handleEntity(ent) {
     return;
   }
   if (ent.kind === "dungeon" || ent.kind === "stairs_up") {
+    const crestKey = "crest_" + (map.lessonId || 1);
+    if (ent.kind === "dungeon" && !map.dungeon && !(save.flags && save.flags[crestKey])) {
+      setLog("祠の紋章が必要です。");
+      return;
+    }
     warp(ent.dest, ent.destX, ent.destY);
     return;
   }
@@ -299,22 +329,71 @@ function warp(mapId, x, y) {
   persist();
 }
 
-function rula() {
-  const cur = map.lessonId === 43 ? 43 : 1;
-  const destLesson = cur === 1 ? 43 : 1;
-  const destId = RULA_MAP[destLesson];
-  warp(destId);
-  setLog("ルーラ！ " + (destLesson === 1 ? "名詞の村" : "兆しのスカイウォッチ"));
-  sfx("crit");
+function closeRula() {
+  const panel = hud().querySelector("#quest-rula");
+  if (panel) { panel.hidden = true; panel.innerHTML = ""; }
+  mode = "overworld";
 }
 
-const FORGE_LEMMAS = ["行く", "来る", "食べる", "いい", "降る"];
-const FORGE_FORMS = ["te", "sou", "te_kuru", "masu", "nai", "ta"];
+function rula() {
+  const panel = hud().querySelector("#quest-rula");
+  if (!panel) return;
+  mode = "talk";
+  const unlocked = 43;
+  let body = `<p>ルーラ · Waypoint Shrines wp_l01 to wp_l43</p><div class="rula-list">`;
+  for (let i = 1; i <= unlocked; i++) {
+    const wp = "wp_l" + String(i).padStart(2, "0");
+    const label = i === 1 ? "L1 名詞の村"
+      : i === 43 ? "L43 Kizashi Sky-Watch きざしの見張り台"
+      : "L" + i;
+    body += `<button type="button" data-waypoint="${wp}">${label}</button>`;
+  }
+  body += `</div><button type="button" class="quest-ghost" data-rula-close>戻る</button>`;
+  panel.hidden = false;
+  panel.innerHTML = body;
+  panel.querySelectorAll("[data-waypoint]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const wp = btn.getAttribute("data-waypoint") || "";
+      const n = Number(wp.replace("wp_l", "")) || 1;
+      const destId = n >= 43 ? RULA_MAP[43] : RULA_MAP[1];
+      closeRula();
+      warp(destId);
+      setLog("ルーラ！ " + (n >= 43 ? "兆しのスカイウォッチ" : "名詞の村"));
+      sfx("crit");
+    });
+  });
+  panel.querySelector("[data-rula-close]")?.addEventListener("click", closeRula);
+}
+
+function openShop() {
+  save.inventory = save.inventory || [];
+  if ((save.gold || 0) >= 8) {
+    save.gold -= 8;
+    save.inventory.push("やくそう");
+    save.hp = Math.min(save.maxHp, (save.hp || 0) + 10);
+    openTalk("よろず屋", "やくそうを買った。HPが少し戻った。");
+  } else {
+    openTalk("よろず屋", "Goldが足りない。見るだけならどうぞ。");
+  }
+  paintHudChrome();
+  persist();
+}
+
+function openInn() {
+  const cost = Math.min(5, save.gold || 0);
+  save.gold = Math.max(0, (save.gold || 0) - cost);
+  save.hp = save.maxHp;
+  openTalk("宿屋", "ゆっくり休んだ。HPが全快した。");
+  paintHudChrome();
+  persist();
+}
+
+const SHRINE_TRIALS = ["活用の金床", "対比の橋", "★ Star Scramble", "祠の紋章"];
 
 function openShrine() {
   mode = "shrine";
   shrineStep = 0;
-  save.forge = save.forge || { lemma: "", form: "", attempt: "" };
+  save.forge = save.forge || { lemma: "行く", form: "te", attempt: "" };
   startBgm("shrine");
   renderShrine();
   requestAnimationFrame(() => TutorialEngine.maybeTrigger("tut_quest_shrine"));
@@ -324,50 +403,58 @@ function renderShrine() {
   const panel = hud().querySelector("#quest-shrine");
   if (!panel) return;
   panel.hidden = false;
-  const f = save.forge || {};
-  const stages = ["語を選ぶ", "形を選ぶ", "活用する", "刻印"];
-  let body = `<p class="dq-window">祠 四段鍛錬 — ${stages[shrineStep]}</p>`;
+  let body = `<p class="dq-window">祠 四段鍛錬: ${SHRINE_TRIALS[shrineStep]} (0 HP loss)</p>`;
   if (shrineStep === 0) {
-    body += `<div class="cloze-pills">${FORGE_LEMMAS.map(l => `<button type="button" data-forge-lemma="${l}">${l}</button>`).join("")}</div>`;
+    body += `<p>Conjugation Anvil: 行く te-form</p><div class="conj-pad">`;
+    ["行って", "行いて", "行きて"].forEach(c => {
+      body += `<button type="button" data-shrine-ans="${c}" class="${c === "行って" ? "" : "quest-trap"}">${c}</button>`;
+    });
+    body += `</div>`;
   } else if (shrineStep === 1) {
-    body += `<p>${f.lemma}</p><div class="cloze-pills">${FORGE_FORMS.map(fm => `<button type="button" data-forge-form="${fm}">${fm}</button>`).join("")}</div>`;
+    body += `<p>Contrastive Bridge: いい looks like...</p><div class="cloze-pills">`;
+    body += `<button type="button" data-shrine-ans="よさそうです" class="quest-hit">よさそうです</button>`;
+    body += `<button type="button" data-shrine-ans="いいそうです" class="quest-trap">いいそうです</button>`;
+    body += `</div>`;
   } else if (shrineStep === 2) {
-    const choices = ["行って", "行いて", "よさそう", "いいそう", "行って来ます", "降ります"];
-    body += `<p>${f.lemma} → ${f.form}</p><div class="conj-pad">${choices.map(c => `<button type="button" data-forge-ans="${c}">${c}</button>`).join("")}</div>`;
+    body += `<p>★ Star Scramble: tap 行って来ます</p><div class="cloze-pills">`;
+    ["行って来ます", "行きます", "来ます"].forEach(c => {
+      body += `<button type="button" data-shrine-ans="${c}">${c}</button>`;
+    });
+    body += `</div>`;
   } else {
-    body += `<p>刻印: ${f.lemma} ${f.form} = ${f.attempt || "…"}</p><button type="button" class="quest-wide" data-forge-stamp>印を押す</button>`;
+    body += `<p>Shrine Crest: stamp to unlock the dungeon gate.</p><button type="button" class="quest-wide" data-forge-stamp>印を押す</button>`;
   }
   body += `<button type="button" class="quest-ghost" data-forge-close>戻る</button>`;
   panel.innerHTML = body;
-  panel.querySelectorAll("[data-forge-lemma]").forEach(b => b.addEventListener("click", () => {
-    save.forge.lemma = b.getAttribute("data-forge-lemma");
-    shrineStep = 1;
-    renderShrine();
-  }));
-  panel.querySelectorAll("[data-forge-form]").forEach(b => b.addEventListener("click", () => {
-    save.forge.form = b.getAttribute("data-forge-form");
-    shrineStep = 2;
-    renderShrine();
-  }));
-  panel.querySelectorAll("[data-forge-ans]").forEach(b => b.addEventListener("click", () => {
-    save.forge.attempt = b.getAttribute("data-forge-ans");
-    shrineStep = 3;
+  panel.querySelectorAll("[data-shrine-ans]").forEach(b => b.addEventListener("click", () => {
+    const ans = b.getAttribute("data-shrine-ans");
+    const ok = ["行って", "よさそうです", "行って来ます"].includes(ans);
+    if (!ok) {
+      b.classList.add("quest-trap");
+      setLog("対比: 金のトラップ。もう一度。");
+      return;
+    }
+    b.classList.add("quest-hit");
+    shrineStep = Math.min(3, shrineStep + 1);
     renderShrine();
   }));
   const stamp = panel.querySelector("[data-forge-stamp]");
   if (stamp) stamp.addEventListener("click", async () => {
     const prompt = {
-      id: `forge:${save.forge.lemma}:${save.forge.form}`,
-      cardId: `forge:${save.forge.lemma}:${save.forge.form}`,
-      accept: [save.forge.attempt],
-      promptEn: "Shrine forge",
-      family: save.forge.form,
+      id: `forge:shrine:${map.lessonId}`,
+      cardId: `forge:shrine:${map.lessonId}`,
+      accept: ["よさそうです"],
+      promptEn: "Shrine crest",
+      family: "yosasoudesu",
       lessonId: map.lessonId
     };
     await applyStrikeToFsrs(prompt.cardId, 3, 2000, prompt);
+    save.flags = save.flags || {};
+    save.flags["crest_" + (map.lessonId || 1)] = true;
     sfx("save");
-    setLog("祠に刻印した。");
+    setLog("祠の紋章を刻印した。ダンジョンが開く。");
     closeShrine();
+    persist();
   });
   const close = panel.querySelector("[data-forge-close]");
   if (close) close.addEventListener("click", closeShrine);
@@ -439,7 +526,10 @@ function onKey(e) {
   if (!hash.startsWith("#/quest")) return;
   if (TutorialEngine.activeId) return;
   const k = e.key;
-  if (mode === "battle") return;
+  if (mode === "battle") {
+    if (battle && typeof battle.handleKey === "function") battle.handleKey(e);
+    return;
+  }
   if (k === "ArrowUp" || k === "w" || k === "W") { e.preventDefault(); step(0, -1); }
   else if (k === "ArrowDown" || k === "s" || k === "S") { e.preventDefault(); step(0, 1); }
   else if (k === "ArrowLeft" || k === "a" || k === "A") { e.preventDefault(); step(-1, 0); }
@@ -491,7 +581,9 @@ function markup() {
   return `
   <div class="quest-console-grid" id="quest-console">
     <div class="quest-stage">
-      <canvas id="quest-canvas" width="${VIEW_W}" height="${VIEW_H}" aria-label="Quest overworld"></canvas>
+      <div id="quest-canvas-stage">
+        <canvas id="quest-canvas" width="${VIEW_W}" height="${VIEW_H}" aria-label="Quest overworld"></canvas>
+      </div>
       <div class="dq-window" id="quest-log">Dual Realm</div>
       <div class="dq-window quest-status">HP <span id="quest-hp-val">40/40</span> · 金 <span id="quest-gold-val">0</span> · <span id="quest-map-name">Village</span></div>
       <div id="quest-battle-slot"></div>
@@ -502,6 +594,7 @@ function markup() {
       </aside>
       <aside id="quest-shrine" class="dq-window quest-modal" hidden></aside>
       <aside id="quest-dojo" class="dq-window quest-modal" hidden></aside>
+      <aside id="quest-rula" class="dq-window quest-modal" hidden></aside>
     </div>
     <div class="quest-dock">
       <p class="quest-title">${TITLE}</p>
@@ -580,6 +673,25 @@ export async function mountQuest(el, opts = {}) {
   if (raf) cancelAnimationFrame(raf);
   raf = requestAnimationFrame(loop);
   requestAnimationFrame(() => TutorialEngine.maybeTrigger("tut_quest_overworld"));
+  window.__questDebug = {
+    save: () => save,
+    map: () => map,
+    battle: () => battle,
+    setHp(n) { save.hp = n; paintHudChrome(); },
+    beginBattle,
+    warp,
+    rula,
+    openShrine,
+    openDojo,
+    openShop,
+    openInn,
+    wakeAtShrine,
+    grantCrest(lesson) {
+      save.flags = save.flags || {};
+      save.flags["crest_" + (lesson || map.lessonId || 1)] = true;
+    },
+    director
+  };
   return { title: TITLE };
 }
 
