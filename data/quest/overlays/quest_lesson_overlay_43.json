@@ -1,0 +1,78 @@
+{
+  "lessonId": 43,
+  "worldId": "kizashi_sky_watch",
+  "title": "Kizashi Sky-Watch",
+  "titleJp": "兆しのスカイウォッチ",
+  "town": {
+    "id": "kizashi_sky_watch",
+    "spawn": { "x": 4, "y": 10 },
+    "shrine": { "x": 12, "y": 4 },
+    "dojo": { "x": 6, "y": 5 },
+    "features": ["npcs", "noticeboard", "mart", "inn", "shrine", "dungeon", "dojo", "furisou"]
+  },
+  "dungeon": {
+    "id": "stormfront_spire",
+    "title": "Stormfront Spire",
+    "floors": 2,
+    "boss": "furisou"
+  },
+  "boss": {
+    "id": "furisou",
+    "name": "Watch-Captain Furisou",
+    "nameJp": "降将フリソウ",
+    "stub": true
+  },
+  "grammarFamilies": ["appearance_soudesu", "te_kimasu", "yosasoudesu"],
+  "npcs": [
+    { "id": "watcher_a", "name": "見張り", "x": 3, "y": 8, "line": "あしたは　あめが　ふりそうです。" },
+    { "id": "watcher_b", "name": "ソラ", "x": 8, "y": 8, "line": "ちょっと　行って来ます。" }
+  ],
+  "prompts": [
+    {
+      "id": "43:x:appearance:spoken:0",
+      "family": "appearance_soudesu",
+      "mode": "spoken_8s",
+      "itemType": "spoken_8s",
+      "promptEn": "It looks like it will rain.",
+      "promptJp": "雨が　降りそうです。",
+      "accept": ["雨が降りそうです", "あめがふりそうです", "雨がふりそうです"],
+      "choices": ["雨が降りそうです", "雨が降ります", "雨が降っています", "雨が降りました"],
+      "lemma": "降る",
+      "form": "sou"
+    },
+    {
+      "id": "43:x:te_kuru:cloze:0",
+      "family": "te_kimasu",
+      "mode": "cloze",
+      "itemType": "cloze",
+      "promptEn": "I'll go and come back.",
+      "sentence": "ちょっと ____。",
+      "accept": ["行って来ます", "いってきます", "行ってきます"],
+      "choices": ["行って来ます", "行きます", "来ます", "行って"],
+      "lemma": "行く",
+      "form": "te_kuru"
+    },
+    {
+      "id": "43:x:yosasou:spoken:0",
+      "family": "yosasoudesu",
+      "mode": "spoken_8s",
+      "itemType": "spoken_8s",
+      "promptEn": "It looks good.",
+      "promptJp": "よさそうです。",
+      "accept": ["よさそうです", "良さそうです"],
+      "choices": ["よさそうです", "いいそうです", "よさそうでした", "いいです"],
+      "lemma": "いい",
+      "form": "sou"
+    },
+    {
+      "id": "43:x:appearance:ad:0",
+      "family": "appearance_soudesu",
+      "mode": "active_defense",
+      "itemType": "spoken_8s",
+      "promptJp": "このケーキは　よさそうです。",
+      "promptEn": "This cake looks good.",
+      "accept": ["This cake looks good."],
+      "choices": ["This cake looks good.", "This cake is good.", "I will go and come back."]
+    }
+  ]
+}

@@ -49,7 +49,7 @@ import {
 import { SpokenTimer } from "./spoken-timer.js";
 import { TutorialEngine } from "./tutorial-engine.js";
 
-const HABIT_VERSION = "2.1.0";
+const HABIT_VERSION = "2.2.0";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -60,6 +60,7 @@ export const HABIT_MOUNT_IDS = Object.freeze({
   nao: "habit-nao",
   reference: "habit-reference",
   drill: "habit-drill",
+  quest: "habit-quest",
   companion: "habit-companion",
   comboModal: "habit-combo-modal"
 });
@@ -72,7 +73,8 @@ export const HABIT_HASHES = Object.freeze([
   "#/nao",
   "#/reference",
   "#/run",
-  "#/run/shield"
+  "#/run/shield",
+  "#/quest"
 ]);
 
 const HASH_TAB = Object.freeze({
@@ -82,7 +84,8 @@ const HASH_TAB = Object.freeze({
   "#/nao": "nao",
   "#/reference": "reference",
   "#/run": "drill",
-  "#/run/shield": "drill"
+  "#/run/shield": "drill",
+  "#/quest": "quest"
 });
 
 const keySubscribers = [];
@@ -486,8 +489,34 @@ function goHabit(dest) {
  * Claim reserved habit hashes. Returns true so legacy route() stops.
  * `#/` and `#/lessons` stay with the classic router.
  */
+function ensureQuestCss() {
+  if (document.getElementById("quest-hud-css")) return;
+  const link = document.createElement("link");
+  link.id = "quest-hud-css";
+  link.rel = "stylesheet";
+  link.href = `./css/quest-hud.css?v=${HABIT_VERSION}`;
+  document.head.appendChild(link);
+}
+
+let questMod = null;
+async function loadQuestRoute() {
+  ensureQuestCss();
+  if (!questMod) questMod = await import("./quest/engine.js");
+  const el = $(HABIT_MOUNT_IDS.quest);
+  if (el && questMod && typeof questMod.mountQuest === "function") {
+    await questMod.mountQuest(el, { onTodayRefresh: refreshTodayChrome });
+  }
+}
+
 export function tryRoute(hash) {
   const h = normalizeHash(hash);
+  if (h.startsWith("#/quest")) {
+    setHabitTab("quest");
+    applyHabitChrome("quest");
+    afterTabPaint("quest", h);
+    loadQuestRoute();
+    return true;
+  }
   const tab = HASH_TAB[h];
   if (!tab) return false;
   setHabitTab(tab);
@@ -848,6 +877,14 @@ function bindRunCtas() {
   ctasBound = true;
   const full = $("habit-run-full");
   const shield = $("habit-run-shield");
+  const questEnter = $("quest-portal-enter");
+  if (questEnter) {
+    questEnter.addEventListener("click", e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      goHabit("#/quest");
+    });
+  }
   if (full) {
     full.addEventListener("click", e => {
       e.preventDefault();
@@ -871,6 +908,7 @@ function bindRunCtas() {
       const dest = tab === "lessons" ? "#/mastery"
         : tab === "nao" ? "#/nao"
         : tab === "reference" ? "#/reference"
+        : tab === "quest" ? "#/quest"
         : "#/today";
       /* Reference on a live legacy hash keeps that address; tryRoute not needed. */
       if (tab === "reference" && /^#\/(lessons|lesson|cards|drill|sweep|resume|verbs|kanji)\b/.test(location.hash || "")) {

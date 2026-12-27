@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "n_wa_n_desu",
+      "lessonId": 1,
+      "family": "copula",
+      "mode": "spoken_8s",
+      "promptEn": "{a} is {b}.",
+      "acceptPattern": "{a}は{b}です",
+      "cloze": "{a}は ____ です"
+    },
+    {
+      "id": "kore_sore_are",
+      "lessonId": 2,
+      "family": "demonstrative",
+      "mode": "cloze",
+      "promptEn": "What is this?",
+      "acceptPattern": "これはなんですか",
+      "choices": ["これ", "それ", "あれ", "どれ"]
+    },
+    {
+      "id": "te_kudasai",
+      "lessonId": 14,
+      "family": "te",
+      "mode": "conjugation",
+      "promptEn": "Please {lemma}.",
+      "acceptPattern": "{te}ください",
+      "form": "te"
+    },
+    {
+      "id": "appearance_soudesu",
+      "lessonId": 43,
+      "family": "appearance_soudesu",
+      "mode": "spoken_8s",
+      "promptEn": "It looks like it will {lemma}.",
+      "acceptPattern": "{sou}です",
+      "form": "sou"
+    },
+    {
+      "id": "te_kimasu",
+      "lessonId": 43,
+      "family": "te_kimasu",
+      "mode": "cloze",
+      "promptEn": "I'll {lemma} and come back.",
+      "acceptPattern": "{te_kuru}",
+      "form": "te_kuru"
+    },
+    {
+      "id": "yosasoudesu",
+      "lessonId": 43,
+      "family": "yosasoudesu",
+      "mode": "spoken_8s",
+      "promptEn": "It looks good.",
+      "acceptPattern": "よさそうです",
+      "form": "sou",
+      "lemma": "いい"
+    },
+    {
+      "id": "honorific_irasshaimasu",
+      "lessonId": 49,
+      "family": "keigo_honorific",
+      "mode": "spoken_8s",
+      "keigo": true,
+      "promptEn": "The teacher is here (honorific).",
+      "acceptPattern": "先生がいらっしゃいます",
+      "form": "masu",
+      "lemma": "いらっしゃる"
+    },
+    {
+      "id": "humble_mairimasu",
+      "lessonId": 50,
+      "family": "keigo_humble",
+      "mode": "spoken_8s",
+      "keigo": true,
+      "promptEn": "I will go (humble).",
+      "acceptPattern": "参ります",
+      "form": "masu",
+      "lemma": "参る"
+    }
+  ]
+}

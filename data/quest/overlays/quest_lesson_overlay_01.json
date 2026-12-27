@@ -1,0 +1,71 @@
+{
+  "lessonId": 1,
+  "worldId": "meishi_village",
+  "title": "Meishi Village",
+  "titleJp": "名詞の村",
+  "town": {
+    "id": "meishi_village",
+    "spawn": { "x": 3, "y": 8 },
+    "shrine": { "x": 10, "y": 6 },
+    "features": ["npcs", "noticeboard", "mart", "inn", "shrine", "dungeon", "gatekeeper"]
+  },
+  "dungeon": {
+    "id": "meishi_cellar",
+    "floors": 2,
+    "boss": "kage_meishi"
+  },
+  "boss": {
+    "id": "kage_meishi",
+    "name": "Gatekeeper Kage-Meishi",
+    "nameJp": "門番カゲ名詞",
+    "stub": true
+  },
+  "grammarFamilies": ["copula", "noun", "demonstrative"],
+  "npcs": [
+    { "id": "villager_a", "name": "山田さん", "x": 4, "y": 7, "line": "これは　ほん　です。" },
+    { "id": "villager_b", "name": "ミラーさん", "x": 5, "y": 7, "line": "わたしは　マイク・ミラー　です。" },
+    { "id": "villager_c", "name": "佐藤さん", "x": 6, "y": 7, "line": "あのひとは　せんせい　です。" }
+  ],
+  "prompts": [
+    {
+      "id": "1:x:copula:spoken:0",
+      "family": "copula",
+      "mode": "spoken_8s",
+      "itemType": "spoken_8s",
+      "promptEn": "I am a student.",
+      "promptJp": "わたしは　学生です。",
+      "accept": ["わたしは学生です", "私は学生です", "わたしはがくせいです"],
+      "choices": ["わたしは学生です", "わたしは先生です", "これは本です", "あの人は学生です"]
+    },
+    {
+      "id": "1:x:copula:cloze:0",
+      "family": "copula",
+      "mode": "cloze",
+      "itemType": "cloze",
+      "promptEn": "This is a book.",
+      "sentence": "これは ____ です。",
+      "accept": ["本", "ほん"],
+      "choices": ["本", "辞書", "えんぴつ", "新聞"]
+    },
+    {
+      "id": "1:x:noun:cloze:1",
+      "family": "noun",
+      "mode": "cloze",
+      "itemType": "cloze",
+      "promptEn": "That over there is a dictionary.",
+      "sentence": "あれは ____ です。",
+      "accept": ["辞書", "じしょ"],
+      "choices": ["辞書", "本", "雑誌", "かばん"]
+    },
+    {
+      "id": "1:x:copula:ad:0",
+      "family": "copula",
+      "mode": "active_defense",
+      "itemType": "spoken_8s",
+      "promptJp": "これは　かばん　です。",
+      "promptEn": "This is a bag.",
+      "accept": ["This is a bag."],
+      "choices": ["This is a bag.", "That is a book.", "I am a teacher."]
+    }
+  ]
+}

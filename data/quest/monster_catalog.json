@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "palettes": [
+    { "id": "base", "cssClass": "pal-base", "filter": "none" },
+    { "id": "veteran_n4", "cssClass": "pal-veteran_n4", "filter": "hue-rotate(198deg) saturate(1.25) contrast(1.08)" },
+    { "id": "metal_wanted", "cssClass": "pal-metal_wanted", "filter": "grayscale(0.35) contrast(1.35) brightness(1.12) saturate(0.7)" }
+  ],
+  "archetypes": [
+    { "id": "noun_slime", "name": "Meishi Slime", "nameJp": "名詞スライム", "sprite": "slime", "family": "noun", "hp": 8, "palette": "base" },
+    { "id": "particle_bat", "name": "Particle Bat", "nameJp": "助詞コウモリ", "sprite": "bat", "family": "particle", "hp": 9, "palette": "base" },
+    { "id": "copula_mushroom", "name": "Copula Cap", "nameJp": "ですキノコ", "sprite": "mushroom", "family": "copula", "hp": 10, "palette": "base" },
+    { "id": "te_wolf", "name": "Te Wolf", "nameJp": "て狼", "sprite": "wolf", "family": "te", "hp": 12, "palette": "base" },
+    { "id": "ta_drake", "name": "Ta Drake", "nameJp": "たドラゴン", "sprite": "drake", "family": "ta", "hp": 14, "palette": "base" },
+    { "id": "nai_shade", "name": "Nai Shade", "nameJp": "ない影", "sprite": "shade", "family": "nai", "hp": 11, "palette": "base" },
+    { "id": "potential_beetle", "name": "Potential Beetle", "nameJp": "可能カブト", "sprite": "beetle", "family": "potential", "hp": 13, "palette": "veteran_n4" },
+    { "id": "sou_wisp", "name": "Sou Wisp", "nameJp": "そうウィスプ", "sprite": "wisp", "family": "appearance_soudesu", "hp": 12, "palette": "base" },
+    { "id": "cloze_golem", "name": "Cloze Golem", "nameJp": "空所ゴーレム", "sprite": "golem", "family": "cloze", "hp": 16, "palette": "veteran_n4" },
+    { "id": "keigo_knight", "name": "Keigo Knight", "nameJp": "敬語ナイト", "sprite": "knight", "family": "keigo_honorific", "hp": 18, "palette": "metal_wanted" },
+    { "id": "adj_plant", "name": "Adj Plant", "nameJp": "形容草", "sprite": "plant", "family": "i-adj", "hp": 10, "palette": "base" },
+    { "id": "kuru_fish", "name": "Kuru Fish", "nameJp": "来魚", "sprite": "fish", "family": "te_kimasu", "hp": 11, "palette": "base" },
+    { "id": "volitional_bird", "name": "Volitional Bird", "nameJp": "意向トリ", "sprite": "bird", "family": "volitional", "hp": 12, "palette": "base" },
+    { "id": "star_mimic", "name": "Star Mimic", "nameJp": "★ミミック", "sprite": "chest", "family": "star_scramble", "hp": 15, "palette": "veteran_n4" },
+    { "id": "ba_spirit", "name": "Ba Spirit", "nameJp": "ば霊", "sprite": "spirit", "family": "ba", "hp": 13, "palette": "base" },
+    { "id": "wanted_metal", "name": "Wanted Metal", "nameJp": "手配メタル", "sprite": "metal", "family": "bounty", "hp": 20, "palette": "metal_wanted" },
+    { "id": "kage_meishi", "name": "Gatekeeper Kage-Meishi", "nameJp": "影名詞", "sprite": "kage", "family": "copula", "hp": 28, "palette": "metal_wanted", "boss": true },
+    { "id": "furisou", "name": "Watch-Captain Furisou", "nameJp": "降将フリソウ", "sprite": "furisou", "family": "appearance_soudesu", "hp": 32, "palette": "veteran_n4", "boss": true }
+  ]
+}

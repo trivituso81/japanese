@@ -371,11 +371,11 @@ body.washi-play #habit-root {
   height: 18px;
 }
 
-/* ----- 4-tab nav: bottom thumb-zone on mobile, segmented top on wide ----- */
+/* ----- 5-tab nav: bottom thumb-zone on mobile, segmented top on wide ----- */
 
 #habit-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
   background: color-mix(in srgb, var(--washi-card) 92%, transparent);
@@ -449,7 +449,8 @@ body.washi-play #habit-root {
 #habit-lessons,
 #habit-nao,
 #habit-reference,
-#habit-drill {
+#habit-drill,
+#habit-quest {
   display: none;
 }
 
@@ -457,7 +458,8 @@ body.washi-play #habit-root {
 #habit-root[data-habit-tab="lessons"] #habit-lessons,
 #habit-root[data-habit-tab="nao"] #habit-nao,
 #habit-root[data-habit-tab="reference"] #habit-reference,
-#habit-root[data-habit-tab="drill"] #habit-drill {
+#habit-root[data-habit-tab="drill"] #habit-drill,
+#habit-root[data-habit-tab="quest"] #habit-quest {
   display: block;
 }
 
@@ -1681,7 +1683,7 @@ html[data-washi-theme="ink"] #schedule-anchor-popover {
     height: calc(var(--bottomnav-h) + var(--safe-bottom));
     padding: 4px var(--safe-right) var(--safe-bottom) var(--safe-left);
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 8px;
     align-items: center;
     background: var(--bg-bottomnav);

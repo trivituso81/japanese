@@ -45,7 +45,7 @@ const HABIT_MOUNT_IDS = Object.freeze({
   comboModal: "habit-combo-modal"
 });
 
-export const TUTOR_VERSION = "2.1.0";
+export const TUTOR_VERSION = "2.2.0";
 export const DEFAULT_CURRENT_LESSON = DEFAULT_HABIT_CONFIG.currentLesson; // 43
 export const COMBO_TARGET = 5;
 export const COMBO_SECONDS = 90;
@@ -1427,6 +1427,16 @@ function roadmapMarkup(cfg) {
   </section>`;
 }
 
+function slowWatchlistMarkup(cfg) {
+  const rows = (cfg && Array.isArray(cfg.naoWatchlist) ? cfg.naoWatchlist : []).slice(0, 8);
+  const items = rows.map(r => `<li><strong>${esc(r.promptJp || r.cardId || "card")}</strong>
+    <span>${((r.latencyMs || 0) / 1000).toFixed(1)}s</span></li>`).join("");
+  return `<section class="mnn-tc-card nao-slow-watch">
+    <p class="mnn-tc-kicker">Slow watchlist (8s+)</p>
+    ${items ? `<ul class="nao-slow-list">${items}</ul>` : "<p class='mnn-tc-empty'>No overtime spoken cards yet.</p>"}
+  </section>`;
+}
+
 function naoMarkup(cfg, mastery, cycle, radar) {
   return `<div class="mnn-tc-nao mnn-tc-dialogue nao-split-grid" data-lesson-id="${cfg.currentLesson}">
     <div class="nao-phase-list">
@@ -1437,6 +1447,7 @@ function naoMarkup(cfg, mastery, cycle, radar) {
       ${consolidationMarkup(cfg, radar)}
     </div>
     <div class="nao-watchlist">
+      ${slowWatchlistMarkup(cfg)}
       <section class="mnn-tc-card mnn-tc-current">
         <p class="mnn-tc-kicker">Current lesson</p>
         <h3>L${String(cfg.currentLesson).padStart(2, "0")} ${esc(getLesson(cfg.currentLesson)?.title || "")}</h3>

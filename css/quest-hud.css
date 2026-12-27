@@ -1,0 +1,254 @@
+/* Kotoba Quest HUD — 62/38 console, DQ windows, 48px battle targets */
+
+.quest-console-grid {
+  display: grid;
+  grid-template-columns: 62% 38%;
+  height: calc(var(--stage-h) - 20px);
+  max-height: calc(var(--stage-h) - 20px);
+  overflow: hidden;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.dq-window {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  background: #1a2744;
+  color: #f4efe4;
+  border: 3px solid #e8d5a3;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-family: "Noto Sans JP", "Zen Maru Gothic", sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#habit-quest {
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+#habit-quest[data-quest-mode="battle"] #quest-canvas,
+#habit-quest[data-quest-mode="battle"] #quest-overworld-cmd,
+#habit-quest[data-quest-mode="battle"] #quest-dpad {
+  display: none;
+}
+
+.quest-stage,
+.quest-dock {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#quest-canvas {
+  width: 640px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 320 / 180;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #0d1a14;
+  border: 3px solid #e8d5a3;
+  border-radius: 4px;
+  flex: 0 0 auto;
+}
+
+.quest-dock {
+  padding: 4px 6px 8px;
+}
+
+.quest-title {
+  font-size: 12px;
+  font-weight: 800;
+  margin: 0;
+  color: var(--washi-ink, #1a2744);
+}
+
+.quest-cmd,
+.conj-pad,
+.cloze-pills,
+.ad-pills {
+  display: grid;
+  gap: 8px;
+}
+
+.quest-cmd {
+  grid-template-columns: 1fr 1fr;
+}
+
+.conj-pad {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.cloze-pills,
+.ad-pills {
+  grid-template-columns: 1fr 1fr;
+}
+
+.ad-pills {
+  grid-template-columns: 1fr;
+}
+
+.quest-cmd button,
+.conj-pad button,
+.cloze-pills button,
+.ad-pills button,
+.quest-dpad button,
+.quest-wide,
+#quest-talk button,
+#quest-shrine button,
+#quest-dojo button {
+  min-height: 48px;
+  min-width: 48px;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 2px solid #e8d5a3;
+  background: #243056;
+  color: #f4efe4;
+  cursor: pointer;
+  padding: 6px 8px;
+}
+
+.quest-ghost {
+  background: transparent !important;
+  color: inherit !important;
+}
+
+.quest-dpad {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.quest-hp {
+  height: 8px;
+  background: #333;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.quest-hp > i {
+  display: block;
+  height: 100%;
+  background: #e11d48;
+}
+
+.quest-battle {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.quest-mon-img {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.pal-base { filter: none; }
+.pal-veteran_n4 { filter: hue-rotate(198deg) saturate(1.25) contrast(1.08); }
+.pal-metal_wanted { filter: grayscale(0.35) contrast(1.35) brightness(1.12) saturate(0.7); }
+
+.quest-ring-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.quest-ring-wrap[data-ring-state="frozen"] #spoken-timer-label {
+  color: var(--accent-jade, #0f9f6e);
+  font-weight: 800;
+}
+.quest-ring-wrap[data-ring-state="paused"] #spoken-timer-label {
+  color: #f59e0b;
+  font-weight: 800;
+}
+
+.quest-chip {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--washi-accent, #3B5BDB) 20%, transparent);
+  font-size: 11px;
+}
+
+.quest-modal {
+  position: absolute;
+  inset: 8px;
+  z-index: 4;
+  overflow: auto;
+}
+
+.quest-stage {
+  position: relative;
+}
+
+.quest-portal-card h3 {
+  margin: 6px 0;
+}
+
+#habit-root[data-habit-tab="quest"] #habit-companion {
+  display: none !important;
+}
+
+body.washi-shell.washi-habit-page:has(#habit-root[data-habit-tab="quest"]) {
+  margin: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+body.washi-shell.washi-habit-page:has(#habit-root[data-habit-tab="quest"]) .wrap {
+  min-height: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+#habit-root[data-habit-tab="quest"] {
+  --stage-h: calc(100dvh - var(--washi-chrome) - var(--washi-nav) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 1100px) {
+  #habit-root[data-habit-tab="quest"] {
+    --stage-h: calc(100dvh - var(--washi-chrome) - 64px - 16px);
+  }
+}
+
+#habit-root[data-habit-tab="quest"] .washi-stage,
+#habit-root[data-habit-tab="quest"] .washi-split,
+#habit-root[data-habit-tab="quest"] .washi-main,
+#habit-root[data-habit-tab="quest"] #habit-quest {
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 840px) {
+  .quest-console-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
+#habit-quest input,
+.quest-battle input {
+  display: none !important;
+}
