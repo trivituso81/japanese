@@ -61,9 +61,12 @@ const KIND_TO_TYPE = Object.freeze({
 /* Furigana (漢字{かんじ} as stored in japanese-data.js)                 */
 /* ------------------------------------------------------------------ */
 
-/* Consecutive CJK, mixed 起きます{おきます}, 来{き}ます, and vocab-line
-   増えます [輸出が～] {ふえますⅡ [ゆしゅつが～]} including fullwidth ［］. */
-const FURI_RE = /([\u3040-\u30ff\u3400-\u9fff々〆ヵヶー]+(?:\s*[\[［][^\]］]*[\]］])?)\s*\{([^{}]+)\}/g;
+/* Consecutive CJK, mixed 起きます{おきます}, 来{き}ます, vocab-line
+   増えます [輸出が～] {ふえますⅡ [ゆしゅつが～]} including fullwidth ［］,
+   and parenthetical alternates 人（あの 方）{ひと（あの かた）}. */
+const FURI_RE = /([\u3040-\u30ff\u3400-\u9fff々〆ヵヶー]+(?:\s*[\[［][^\]］]*[\]］])?(?:\s*[（(][^）)]*[）)])?)\s*\{([^{}]+)\}/g;
+const FURI_LOOSE_RE = /([^\s{}]+)\s*\{([^{}]+)\}/g;
+export const VOCAB_FALLBACK_NOTE = "Leitner/FSRS vocab readings. Key vocab (絵カード) is the 4th-slot flag.";
 
 function escRuby(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({
@@ -75,19 +78,30 @@ function escRuby(s) {
   }[ch]));
 }
 
-export function parseFuriganaParts(src) {
-  const s = String(src == null ? "" : src);
+function splitFuriWith(re, s) {
   const parts = [];
-  const re = new RegExp(FURI_RE.source, "g");
+  const rx = new RegExp(re.source, "g");
   let last = 0;
   let m;
-  while ((m = re.exec(s))) {
+  while ((m = rx.exec(s))) {
     if (m.index > last) parts.push({ t: s.slice(last, m.index) });
     parts.push({ k: m[1], y: m[2] });
     last = m.index + m[0].length;
   }
   if (last < s.length) parts.push({ t: s.slice(last) });
   return parts;
+}
+
+export function parseFuriganaParts(src) {
+  const s = String(src == null ? "" : src);
+  const parts = splitFuriWith(FURI_RE, s);
+  return parts.flatMap(p => {
+    if (p.k || !p.t || p.t.indexOf("{") < 0) return [p];
+    return splitFuriWith(FURI_LOOSE_RE, p.t).map(q => {
+      if (q.t) q.t = q.t.replace(/[{}]/g, "");
+      return q;
+    });
+  });
 }
 
 export function stripFurigana(s) {
@@ -97,7 +111,7 @@ export function stripFurigana(s) {
 export function toRuby(s) {
   return parseFuriganaParts(s).map(p => {
     if (p.k) return `<ruby>${escRuby(p.k)}<rt>${escRuby(p.y)}</rt></ruby>`;
-    return escRuby(p.t);
+    return escRuby(String(p.t || "").replace(/[{}]/g, ""));
   }).join("");
 }
 
@@ -307,7 +321,7 @@ export const GRAMMAR_FAMILIES = Object.freeze({
     tag: "vocab",
     label: "Vocabulary",
     lessons: Object.freeze([]),
-    note: "Leitner/FSRS vocab readings. Key vocab (絵カード) is the 4th-slot flag."
+    note: VOCAB_FALLBACK_NOTE
   })
 });
 
@@ -2059,23 +2073,51 @@ export function getConfusableItems(item) {
   );
 }
 
+export function isGenericVocabNote(note) {
+  return String(note || "").trim() === VOCAB_FALLBACK_NOTE;
+}
+
+export function meaningContrastNote(chosen, target, extras) {
+  const x = extras || {};
+  const chosenBit = x.chosenMeaning
+    ? `「${chosen}」 (${x.chosenMeaning})`
+    : `「${chosen}」`;
+  const targetBit = x.targetMeaning
+    ? `「${target}」 (${x.targetMeaning})`
+    : `「${target}」`;
+  return `Chose ${chosenBit}. Target is ${targetBit}.`;
+}
+
+function choiceMeaning(choice) {
+  if (!choice || typeof choice !== "object") return "";
+  return choice.english || choice.gloss || choice.meaning || choice.en || "";
+}
+
 export function getContrastiveNote(item, chosenText) {
   if (!item || item.itemType !== ITEM_TYPES.cloze) return null;
+  const choices = item.choices || [];
+  const choice = choices.find(c => c.text === chosenText);
+  const correctChoice = choices.find(c => c.correct);
+  const target = item.answer || (correctChoice && correctChoice.text) || "";
+  let note = "";
   if (item.microNotes && item.microNotes[chosenText]) {
-    return {
-      chosen: chosenText,
-      correct: chosenText === item.answer,
-      note: item.microNotes[chosenText]
-    };
+    note = item.microNotes[chosenText];
+  } else if (choice && choice.microNote) {
+    note = choice.microNote;
+  } else {
+    note = familyMeta(item.grammarFamilyTag).note;
   }
-  const choice = (item.choices || []).find(c => c.text === chosenText);
-  if (choice) {
-    return { chosen: chosenText, correct: !!choice.correct, note: choice.microNote };
+  const vocabish = item.grammarFamilyTag === "vocab" || isGenericVocabNote(note);
+  if (vocabish && chosenText !== target) {
+    note = meaningContrastNote(chosenText, target, {
+      chosenMeaning: choiceMeaning(choice),
+      targetMeaning: item.gloss || choiceMeaning(correctChoice)
+    });
   }
   return {
     chosen: chosenText,
-    correct: false,
-    note: familyMeta(item.grammarFamilyTag).note
+    correct: chosenText === target || !!(choice && choice.correct),
+    note
   };
 }
 
@@ -2230,6 +2272,9 @@ export const api = {
   stripFurigana,
   parseFuriganaParts,
   toRuby,
+  VOCAB_FALLBACK_NOTE,
+  isGenericVocabNote,
+  meaningContrastNote,
   shouldHideFurigana,
   densityBand,
   getLegacyBundle,

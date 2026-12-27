@@ -23,7 +23,7 @@ import {
   setSoundEnabled,
   isSoundEnabled
 } from "./audio-feedback.js";
-import { parseFuriganaParts } from "./content-adapter.js";
+import { parseFuriganaParts, getContrastiveNote } from "./content-adapter.js";
 
 export const DRILL_MOUNT_ID = "habit-drill";
 export const SPOKEN_LIMIT_MS = 8000;
@@ -106,7 +106,7 @@ export function renderSmartFurigana(jp, opts) {
       const rtClass = hide && !peek ? "hd-rt hd-rt-hidden" : "hd-rt";
       return `<ruby class="hd-ruby">${esc(p.k)}<rt class="${rtClass}">${esc(p.y)}</rt></ruby>`;
     }
-    return esc(p.t).replace(/___+|＿＿+/g, '<span class="hd-blank" aria-hidden="true">　</span>');
+    return esc(String(p.t || "").replace(/[{}]/g, "")).replace(/___+|＿＿+/g, '<span class="hd-blank" aria-hidden="true">　</span>');
   }).join("");
 }
 
@@ -115,10 +115,15 @@ export function gradeCloze(card, choiceIndex) {
   const picked = choices[choiceIndex];
   if (!picked) return { correct: false, picked: null, microNote: "" };
   const correct = !!picked.correct || choices.findIndex(c => c.correct) === choiceIndex;
+  let microNote = "";
+  if (!correct) {
+    const contrast = getContrastiveNote(card, picked.text);
+    microNote = (contrast && contrast.note) || picked.microNote || "";
+  }
   return {
     correct,
     picked,
-    microNote: !correct ? (picked.microNote || "") : "",
+    microNote,
     correctIndex: choices.findIndex(c => c.correct)
   };
 }
@@ -190,6 +195,8 @@ function injectCss() {
 #habit-drill .hd-btn.hd-wrong { background: var(--washi-hanko-soft, #fff1f2); border-color: var(--washi-hanko, #e11d48); }
 #habit-drill .hd-btn.hd-recommend { box-shadow: 0 0 0 2px var(--washi-shield, #d97706); background: var(--washi-shield-soft, #fffbeb); }
 #habit-drill .hd-btn:disabled { opacity: .45; cursor: default; }
+#habit-drill .hd-btn.hd-correct:disabled { opacity: 1; background: var(--accent-jade-soft, rgba(16,185,129,.18)); border-color: var(--accent-jade, #10b981); color: var(--accent-jade, #10b981); }
+#habit-drill .hd-btn.hd-wrong:disabled { opacity: 1; background: var(--accent-crimson-soft, rgba(220,20,60,.16)); border-color: var(--accent-crimson, #dc143c); }
 #habit-drill .hd-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--washi-shield-soft, #fff7ed); border: 1px solid color-mix(in srgb, var(--washi-shield, #d97706) 28%, var(--washi-hairline, #e7e5e4)); font-size: 14px; line-height: 1.55; }
 #habit-drill .hd-note.hd-ok { background: var(--washi-jade-soft, rgba(16,185,129,.16)); border-color: var(--washi-jade, #10b981); color: var(--washi-jade, #047857); }
 #habit-drill .hd-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 14px; }
@@ -279,22 +286,47 @@ function unbindShortcuts() {
   if (mountEl) mountEl.removeEventListener("keydown", onMountKey);
 }
 
+function revealControl() {
+  if (typeof document === "undefined") return null;
+  const scoped = mountEl && (
+    mountEl.querySelector("#run-btn-reveal")
+    || mountEl.querySelector(".hd-btn.hd-wide[data-hd-reveal]")
+  );
+  if (scoped) return scoped;
+  return $("run-btn-reveal") || (mountEl && mountEl.querySelector(".hd-btn.hd-wide"));
+}
+
+/** Space on an unrevealed 8s spoken card must Reveal, not skip to grade. */
+export function spaceActionForCard(card, ui) {
+  if (!card) return "none";
+  const st = ui || {};
+  if (card.itemType === "spoken_8s" && !st.revealed) return "reveal";
+  if (card.itemType === "star_scramble" && !st.checked) return "check";
+  if (st.awaitingGrade) return "rate";
+  return "none";
+}
+
 function onWindowSpace(e) {
   if (e.code !== "Space" && e.key !== " ") return;
   if (typingTarget(e.target)) return;
   if (!session) return;
   if (!habitRootVisible()) return;
   const root = $("habit-root");
-  if (root && root.getAttribute("data-habit-tab") !== "drill") return;
+  const tab = root && root.getAttribute("data-habit-tab");
+  if (tab && tab !== "drill") return;
   e.preventDefault();
   if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
   else e.stopPropagation();
-  const wide = mountEl && mountEl.querySelector(".hd-btn.hd-wide");
-  if (wide && !wide.disabled) {
-    wide.click();
+  if (session.done) return;
+  if (spaceActionForCard(currentCard(), session.ui) === "reveal") {
+    revealSpoken();
     return;
   }
-  if (session.done) return;
+  const rev = revealControl();
+  if (rev && !rev.disabled && (rev.id === "run-btn-reveal" || rev.hasAttribute("data-hd-reveal"))) {
+    rev.click();
+    return;
+  }
   handleSpace();
 }
 
@@ -359,24 +391,24 @@ function handleHotkey(e) {
 }
 
 function handleSpace() {
-  const wide = mountEl && mountEl.querySelector(".hd-btn.hd-wide");
-  const revealBtn = mountEl && mountEl.querySelector(".hd-btn.hd-wide[data-hd-reveal]");
-  if (revealBtn) {
+  const card = currentCard();
+  const ui = session && session.ui;
+  if (spaceActionForCard(card, ui) === "reveal") {
+    revealSpoken();
+    return true;
+  }
+  const revealBtn = revealControl();
+  if (revealBtn && !revealBtn.disabled && (revealBtn.id === "run-btn-reveal" || revealBtn.hasAttribute("data-hd-reveal"))) {
     revealBtn.click();
     return true;
   }
-  const card = currentCard();
+  const wide = mountEl && mountEl.querySelector(".hd-btn.hd-wide");
   if (!card) {
     if (wide) {
       wide.click();
       return true;
     }
     return false;
-  }
-  const ui = session.ui;
-  if (card.itemType === "spoken_8s" && !ui.revealed) {
-    revealSpoken();
-    return true;
   }
   if (card.itemType === "star_scramble" && !ui.checked) {
     checkScramble();
@@ -753,6 +785,10 @@ function progressHtml() {
   </div>`;
 }
 
+function consoleGrid(stageHtml, dockHtml) {
+  return `<div class="run-console-grid"><div class="run-stage">${stageHtml}</div><div class="run-thumb-dock">${dockHtml}</div></div>`;
+}
+
 function paintCloze(card, ui) {
   const f = furiOpts(card);
   const choices = (card.choices || []).map((c, i) => {
@@ -768,11 +804,13 @@ function paintCloze(card, ui) {
   const note = ui.result && ui.result.microNote
     ? `<p class="hd-note" role="status">${esc(ui.result.microNote)}</p>` : "";
   return `${progressHtml()}
-    <p class="hd-kicker">問題1 / 問題3 · Contrastive cloze${card.grammarFamilyTag ? " · " + esc(card.grammarFamilyTag) : ""}</p>
-    <p class="hd-prompt jp" lang="ja">${renderSmartFurigana(card.sentence, f)}</p>
-    <div class="hd-choices">${choices}</div>
+    ${consoleGrid(
+      `<p class="hd-kicker">問題1 / 問題3 · Contrastive cloze${card.grammarFamilyTag ? " · " + esc(card.grammarFamilyTag) : ""}</p>
+    <p class="hd-prompt jp" lang="ja">${renderSmartFurigana(card.sentence, f)}</p>`,
+      `<div class="hd-choices">${choices}</div>
     ${note}
-    ${ui.awaitingGrade ? gradesHtml(ui) : ""}`;
+    ${ui.awaitingGrade ? gradesHtml(ui) : ""}`
+    )}`;
 }
 
 function paintStar(card, ui) {
@@ -806,11 +844,13 @@ function paintStar(card, ui) {
       : `★ token ${ui.result && ui.result.starOk ? "is right" : "is wrong"}; particle-predicate anchors are outlined in jade.`}</p>`
     : "";
   return `${progressHtml()}
-    <p class="hd-kicker">問題2 · 文の組み立て</p>
-    <div class="hd-slots">${slots}</div>
-    <div class="hd-pool">${pills}</div>
+    ${consoleGrid(
+      `<p class="hd-kicker">問題2 · 文の組み立て</p>
+    <div class="hd-slots">${slots}</div>`,
+      `<div class="hd-pool">${pills}</div>
     ${note}
-    ${ui.awaitingGrade ? gradesHtml(ui) : `<p class="hd-kicker">Keys 1–4 slot fragments · Space to check</p>`}`;
+    ${ui.awaitingGrade ? gradesHtml(ui) : `<p class="hd-kicker">Keys 1–4 slot fragments · Space to check</p>`}`
+    )}`;
 }
 
 function cardNoun(n) {
@@ -845,7 +885,8 @@ function paintSpoken(card, ui) {
     ? `<p class="hd-prompt jp" lang="ja">${renderSmartFurigana(card.answerJp, { hide: false })}</p>`
     : "";
   return `${progressHtml()}
-    <p class="hd-kicker">8-second spoken ring</p>
+    ${consoleGrid(
+      `<p class="hd-kicker">8-second spoken ring</p>
     <div class="hd-badges">
       <span class="hd-badge${card.register === "plain" ? " hd-plain" : ""}">${card.register === "plain" ? "普通形 Plain" : "丁寧形 Polite"}</span>
       ${hideHint || !card.grammarHint ? "" : `<span class="hd-badge">${esc(card.grammarHint)}</span>`}
@@ -861,10 +902,11 @@ function paintSpoken(card, ui) {
       <div class="hd-ring-time">${remaining.toFixed(1)}</div>
       ${frozenFast ? `<span class="hd-fast-tag">FAST!</span>` : ""}
     </div>
-    ${answer}
-    ${ui.revealed
+    ${answer}`,
+      `${ui.revealed
       ? gradesHtml(ui)
-      : `<button type="button" class="hd-btn hd-wide" data-hd-reveal="1">Reveal &amp; Hear Audio</button>`}`;
+      : `<button type="button" class="hd-btn hd-wide" id="run-btn-reveal" data-hd-reveal="1">Reveal &amp; Hear Audio</button>`}`
+    )}`;
 }
 
 function paintSprint(card, ui) {
@@ -889,10 +931,12 @@ function paintSprint(card, ui) {
     `<button type="button" class="hd-btn" data-hd-choice="${i}"><span class="hd-kicker">${i + 1}</span> ${esc(t)}</button>`
   ).join("");
   return `${progressHtml()}
-    <p class="hd-kicker">Verb / adjective attachment sprint · ${item.formLabel || ""}</p>
+    ${consoleGrid(
+      `<p class="hd-kicker">Verb / adjective attachment sprint · ${item.formLabel || ""}</p>
     <div class="hd-sprint-bar"><i style="width:${pct}%"></i></div>
-    <p class="hd-prompt jp" lang="ja">${esc(item.prompt)}</p>
-    <div class="hd-choices">${choices}</div>`;
+    <p class="hd-prompt jp" lang="ja">${esc(item.prompt)}</p>`,
+      `<div class="hd-choices">${choices}</div>`
+    )}`;
 }
 
 function formatRunTime(ms) {
@@ -1175,6 +1219,7 @@ const drillApi = {
   FSRS_GRADES,
   DRILL_MOUNT_ID,
   SPOKEN_LIMIT_MS,
+  spaceActionForCard,
   setSoundEnabled,
   isSoundEnabled
 };

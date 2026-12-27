@@ -3,7 +3,14 @@
  * Node tests for the 8-second overtime guardrail on reveal.
  * Run: node js/drill-engine.test.js
  */
-import { spokenGuardrail, freezeRingOnReveal, SPOKEN_LIMIT_MS } from "./drill-engine.js";
+import {
+  spokenGuardrail,
+  freezeRingOnReveal,
+  SPOKEN_LIMIT_MS,
+  spaceActionForCard,
+  renderSmartFurigana,
+  gradeCloze
+} from "./drill-engine.js";
 
 let failed = 0;
 function eq(label, got, want) {
@@ -43,6 +50,39 @@ eq("late spokenLatencyMs", late.spokenLatencyMs, 8000);
 
 const guard = spokenGuardrail(12000);
 eq("very late still disables easy", [guard.easyDisabled, guard.recommend], [true, "hard"]);
+
+eq("space unrevealed spoken is reveal", spaceActionForCard({ itemType: "spoken_8s" }, { revealed: false }), "reveal");
+eq("space revealed spoken is none until grade", spaceActionForCard({ itemType: "spoken_8s" }, { revealed: true }), "none");
+eq("space revealed awaiting grade is rate", spaceActionForCard({ itemType: "spoken_8s" }, { revealed: true, awaitingGrade: true }), "rate");
+eq("space scramble checks", spaceActionForCard({ itemType: "star_scramble" }, { checked: false }), "check");
+
+const leak = "あの 人（あの 方）{あの ひと（あの かた）}";
+const ruby = renderSmartFurigana(leak, { hide: false });
+eq("spoken answer has ruby", ruby.includes("<ruby"), true);
+eq("spoken answer no curly braces", /[{}]/.test(ruby), false);
+eq("spoken answer keeps parenthetical base", ruby.includes("人（あの 方）"), true);
+
+const vocabCloze = {
+  itemType: "cloze",
+  grammarFamilyTag: "vocab",
+  answer: "あの 人",
+  gloss: "that person",
+  choices: [
+    { text: "あの 人", correct: true, english: "that person" },
+    {
+      text: "これ",
+      microNote: "Leitner/FSRS vocab readings. Key vocab (絵カード) is the 4th-slot flag.",
+      english: "this"
+    }
+  ],
+  microNotes: {
+    "これ": "Leitner/FSRS vocab readings. Key vocab (絵カード) is the 4th-slot flag."
+  }
+};
+const miss = gradeCloze(vocabCloze, 1);
+eq("wrong vocab cloze not generic fallback", miss.microNote.includes("絵カード"), false);
+eq("wrong vocab cloze names chosen", miss.microNote.includes("これ"), true);
+eq("wrong vocab cloze names target", miss.microNote.includes("あの 人"), true);
 
 if (failed) {
   console.error(`\n${failed} failed`);

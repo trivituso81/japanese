@@ -17,9 +17,13 @@ html[data-washi-theme="washi"] {
   --washi-matcha-soft: rgba(16, 185, 129, 0.16);
   --washi-jade: #10b981;
   --accent-jade: #10b981;
+  --accent-jade-soft: rgba(16, 185, 129, 0.18);
   --washi-jade-soft: rgba(16, 185, 129, 0.18);
   --washi-hanko: #c81e4a;
   --washi-hanko-soft: rgba(200, 30, 74, 0.12);
+  --accent-crimson: #dc143c;
+  --accent-crimson-soft: rgba(220, 20, 60, 0.16);
+  --ink-primary: #2a1810;
   --washi-shield: #d97706;
   --washi-shield-soft: rgba(251, 191, 36, 0.22);
   --washi-cyan: #06b6d4;
@@ -55,9 +59,13 @@ html[data-washi-theme="ink"] {
   --washi-matcha-soft: rgba(52, 211, 153, 0.16);
   --washi-jade: #34d399;
   --accent-jade: #34d399;
+  --accent-jade-soft: rgba(52, 211, 153, 0.18);
   --washi-jade-soft: rgba(52, 211, 153, 0.18);
   --washi-hanko: #fb7185;
   --washi-hanko-soft: rgba(251, 113, 133, 0.14);
+  --accent-crimson: #fb7185;
+  --accent-crimson-soft: rgba(251, 113, 133, 0.18);
+  --ink-primary: #F8FAFC;
   --washi-shield: #fbbf24;
   --washi-shield-soft: rgba(251, 191, 36, 0.16);
   --washi-cyan: #22d3ee;
@@ -361,9 +369,12 @@ body.washi-play #habit-root {
   color: var(--washi-muted) !important;
 }
 
-#habit-root[data-habit-tab="today"] #habit-companion,
-#habit-root[data-habit-tab="drill"] #habit-companion {
+#habit-root[data-habit-tab="today"] #habit-companion {
   display: block;
+}
+
+#habit-root[data-habit-tab="drill"] #habit-companion {
+  display: none !important;
 }
 
 #habit-root[data-habit-tab="nao"] #habit-companion {
@@ -418,14 +429,18 @@ body.washi-play #habit-root {
     top: calc(var(--washi-chrome) + 60px);
   }
 
-  #habit-root[data-habit-tab="today"] #habit-companion,
-  #habit-root[data-habit-tab="drill"] #habit-companion {
+  #habit-root[data-habit-tab="today"] #habit-companion {
     display: block;
+  }
+
+  #habit-root[data-habit-tab="drill"] #habit-companion {
+    display: none !important;
   }
 
   #habit-root[data-habit-tab="nao"] .washi-split,
   #habit-root[data-habit-tab="lessons"] .washi-split,
-  #habit-root[data-habit-tab="reference"] .washi-split {
+  #habit-root[data-habit-tab="reference"] .washi-split,
+  #habit-root[data-habit-tab="drill"] .washi-split {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -871,6 +886,19 @@ html[data-washi-theme="ink"] #habit-drill .hd-btn {
   border-color: var(--washi-hairline);
 }
 
+#habit-drill .hd-btn.hd-correct:disabled {
+  opacity: 1;
+  background: var(--accent-jade-soft);
+  border-color: var(--accent-jade);
+  color: var(--accent-jade);
+}
+
+#habit-drill .hd-btn.hd-wrong:disabled {
+  opacity: 1;
+  background: var(--accent-crimson-soft);
+  border-color: var(--accent-crimson);
+}
+
 html[data-washi-theme="ink"] #habit-drill .hd-ring-time,
 html[data-washi-theme="ink"] #habit-drill .hd-progress,
 html[data-washi-theme="ink"] #habit-drill .hd-stat-n,
@@ -1083,6 +1111,35 @@ html[data-washi-theme="ink"] .cards-setup .seg .btn[aria-pressed="true"] {
   color: #F5F5F4;
 }
 
+/* v2.0.8 — #/reference dark contrast + dim progress tracks */
+html[data-theme="dark"] .stat.kanji-home .kh-pct,
+html[data-theme="dark"] .stat.kanji-home .lv,
+html[data-theme="dark"] .stat.verbs-home .val,
+html[data-theme="dark"] .ltile.grammar .lbl,
+html[data-washi-theme="ink"] .stat.kanji-home .kh-pct,
+html[data-washi-theme="ink"] .stat.kanji-home .lv,
+html[data-washi-theme="ink"] .stat.verbs-home .val,
+html[data-washi-theme="ink"] .ltile.grammar .lbl {
+  color: var(--ink-primary, #F8FAFC);
+}
+
+html[data-theme="dark"] .stat.kanji-home .k-home-bar,
+html[data-theme="dark"] .ltile.vocab .lt-bar,
+html[data-theme="dark"] .ltile.grammar .pbar,
+html[data-washi-theme="ink"] .stat.kanji-home .k-home-bar,
+html[data-washi-theme="ink"] .ltile.vocab .lt-bar,
+html[data-washi-theme="ink"] .ltile.grammar .pbar {
+  background-color: rgba(148, 163, 216, 0.18);
+}
+
+html[data-theme="dark"] .ltile.vocab .lt-bar .s-n,
+html[data-washi-theme="ink"] .ltile.vocab .lt-bar .s-n,
+html[data-theme="dark"] .viz-klevels .k-home-key .kk-new i,
+html[data-washi-theme="ink"] .viz-klevels .k-home-key .kk-new i {
+  background: rgba(148, 163, 216, 0.22);
+  border-color: rgba(148, 163, 216, 0.35);
+}
+
 /* ----- v2.0.5 HUD: glass, dialogue, mastery, drill motion ----- */
 
 .washi-top,
@@ -1171,4 +1228,125 @@ html[data-washi-theme="ink"] .cards-setup .seg .btn[aria-pressed="true"] {
   .mnn-tc-hanko.is-on {
     animation: none;
   }
+}
+
+/* v2.0.8 — crimson 直人先生 ribbon on #/nao (same as Today companion) */
+#habit-nao {
+  position: relative;
+  padding-top: 18px;
+}
+
+#habit-nao::before {
+  content: "直人先生";
+  position: absolute;
+  top: -10px;
+  left: 14px;
+  font-family: var(--washi-mincho);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--washi-card-solid);
+  background: var(--washi-hanko);
+  padding: 3px 10px;
+  transform: skewX(-12deg);
+  border-radius: 2px;
+  z-index: 1;
+}
+
+#habit-nao .mnn-tc-speaker {
+  display: none;
+}
+
+/* v2.0.8 — zero-scroll 2-column run console on #/run */
+body.washi-shell.washi-habit-page:has(#habit-root[data-habit-tab="drill"]) {
+  margin: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+body.washi-shell.washi-habit-page:has(#habit-root[data-habit-tab="drill"]) .wrap {
+  min-height: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+#habit-root[data-habit-tab="drill"] {
+  --stage-h: calc(100dvh - var(--washi-chrome) - var(--washi-nav) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 1100px) {
+  #habit-root[data-habit-tab="drill"] {
+    --stage-h: calc(100dvh - var(--washi-chrome) - 64px - 16px);
+  }
+}
+
+#habit-root[data-habit-tab="drill"] .washi-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+#habit-root[data-habit-tab="drill"] .washi-split,
+#habit-root[data-habit-tab="drill"] .washi-main,
+#habit-root[data-habit-tab="drill"] #habit-drill {
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+#habit-drill .run-console-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  height: calc(var(--stage-h) - 24px);
+  max-height: calc(var(--stage-h) - 24px);
+  overflow: hidden;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: stretch;
+  gap: 12px;
+}
+
+#habit-drill .run-stage,
+#habit-drill .run-thumb-dock {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+#habit-drill .run-thumb-dock .hd-choices,
+#habit-drill .run-thumb-dock .hd-grades {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#habit-drill .hd-card {
+  display: flex;
+  flex-direction: column;
+  height: calc(var(--stage-h) - 24px);
+  max-height: calc(var(--stage-h) - 24px);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+#habit-drill .hd-card .hd-toolbar {
+  flex: 0 0 auto;
+}
+
+#habit-drill .hd-card .run-console-grid {
+  flex: 1 1 auto;
+  height: auto;
+  max-height: none;
+  min-height: 0;
 }

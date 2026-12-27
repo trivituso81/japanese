@@ -43,7 +43,7 @@ import {
   localDateKey
 } from "./schedule-engine.js";
 
-const HABIT_VERSION = "2.0.7";
+const HABIT_VERSION = "2.0.8";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -534,13 +534,15 @@ function injectScheduleStyles() {
   css.textContent = `
 #habit-cycle-bar,#washi-schedule-status{cursor:pointer}
 #washi-schedule-modal[hidden]{display:none !important}
-#washi-schedule-modal{position:fixed;inset:0;z-index:90;background:rgba(17,19,23,.45);display:grid;place-items:center;padding:16px}
-.mnn-sched-card{background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border:1px solid var(--washi-hairline,#E7E5E4);border-radius:20px;max-width:440px;width:100%;padding:18px;display:grid;gap:12px;box-shadow:var(--washi-shadow,0 24px 60px rgba(17,19,23,.25))}
+#washi-schedule-modal{position:fixed;inset:0;z-index:90;background:rgba(7,11,22,.72);display:grid;place-items:center;padding:16px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.mnn-sched-card{background:rgba(255,255,255,0.97);color:var(--washi-ink,#1c1917);border:1px solid var(--washi-hairline,#E7E5E4);border-radius:20px;max-width:440px;width:100%;padding:18px;display:grid;gap:12px;box-shadow:var(--washi-shadow,0 24px 60px rgba(17,19,23,.25));backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+html[data-theme="dark"] .mnn-sched-card,html[data-washi-theme="ink"] .mnn-sched-card{background:rgba(15,21,38,0.96)}
 .mnn-sched-card h3{margin:0;font-size:18px}
 .mnn-sched-card label{display:grid;gap:4px;font-size:13px;color:var(--washi-muted,#78716c)}
-.mnn-sched-card input{font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-canvas,#faf9f6);color:var(--washi-ink,#1c1917)}
+.mnn-sched-card input,#washi-anchor-lesson,#washi-anchor-start{font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--washi-hairline,#E7E5E4);background:rgba(255,255,255,0.97);color:var(--washi-ink,#1c1917)}
+html[data-theme="dark"] .mnn-sched-card input,html[data-washi-theme="ink"] .mnn-sched-card input,html[data-theme="dark"] #washi-anchor-lesson,html[data-washi-theme="ink"] #washi-anchor-lesson,html[data-theme="dark"] #washi-anchor-start,html[data-washi-theme="ink"] #washi-anchor-start{background:rgba(15,21,38,0.96);color:#F8FAFC}
 .mnn-sched-preview{font-size:13px;line-height:1.5;margin:0;color:var(--washi-ink,#1c1917)}
-.mnn-sched-road{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:180px;overflow:auto;font-size:12px}
+.mnn-sched-road{list-style:none;margin:0;padding:0;padding-right:16px;display:grid;gap:4px;max-height:180px;overflow:auto;font-size:12px}
 .mnn-sched-road li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--washi-hairline,#E7E5E4)}
 .mnn-sched-road li.is-current{font-weight:700;color:var(--washi-accent,#4338CA)}
 .mnn-sched-acts{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}

@@ -45,7 +45,7 @@ const HABIT_MOUNT_IDS = Object.freeze({
   comboModal: "habit-combo-modal"
 });
 
-export const TUTOR_VERSION = "2.0.7";
+export const TUTOR_VERSION = "2.0.8";
 export const DEFAULT_CURRENT_LESSON = DEFAULT_HABIT_CONFIG.currentLesson; // 43
 export const COMBO_TARGET = 5;
 export const COMBO_SECONDS = 90;
