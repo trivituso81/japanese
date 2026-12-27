@@ -10,10 +10,12 @@ import {
   computeScheduleState,
   lessonRoadmap,
   formatHeaderLine,
+  formatHudLine,
   persistFields,
   parseScheduleAnchor,
   phaseFromDay,
   resolvePhase,
+  specHudPhase,
   CYCLE_PHASES,
   DEFAULT_ANCHOR_LESSON,
   SCHEDULE_ANCHOR_KEY
@@ -66,7 +68,8 @@ const day14 = resolveSchedule({
   anchorStartDate: "2026-12-26",
   sprintOffsetDays: 0
 }, "2027-01-09");
-eq("elapsed 14 → L44 Day 1", [day14.currentLesson, day14.cycleDay, day14.elapsed], [44, 1, 14]);
+eq("elapsed 14 → L44 Day 1", [day14.currentLesson, day14.cycleDay, day14.rawElapsed], [44, 1, 14]);
+eq("L44 day 1 offset in lesson", day14.elapsed, 0);
 
 const day27 = resolveSchedule({
   anchorLesson: 43,
@@ -101,7 +104,8 @@ const paused = resolveSchedule({
 }, "2026-12-29");
 eq("sprint freeze lesson", paused.currentLesson, 43);
 eq("sprint freeze day", paused.cycleDay, 4);
-eq("sprint elapsed went negative", paused.elapsed < 0, true);
+eq("sprint stays on L43 window", paused.isConsolidationSprint || paused.consolidationMode, true);
+eq("sprint day 4 offset", paused.elapsed, 3);
 
 const afterSprint = resolveSchedule({
   anchorLesson: 43,
@@ -146,6 +150,31 @@ eq("resolvePhase d7", resolvePhase(7).label, "Phase 2 · Session 1 Live");
 eq("resolvePhase d8", resolvePhase(8).label, "Phase 3 · Synthesis & Traps");
 eq("resolvePhase d13", resolvePhase(13).label, "Phase 3 · Synthesis & Traps");
 eq("resolvePhase d14", resolvePhase(14).label, "Phase 4 · Session 2 Live");
+
+eq("hud phase d1", specHudPhase(1), { phase: 1, phaseTitle: "Input & Shadowing" });
+eq("hud phase d4", specHudPhase(4), { phase: 2, phaseTitle: "Core FSRS Drill" });
+eq("hud phase d7", specHudPhase(7), { phase: 3, phaseTitle: "Session 1 Live & Bridge" });
+eq("hud phase d11", specHudPhase(11), { phase: 4, phaseTitle: "Output Sprint & Session 2 Live" });
+
+const hud = resolveSchedule({
+  anchorLesson: 43,
+  anchorStartDate: "2026-12-26",
+  sprintLessons: []
+}, "2026-12-29");
+eq("hud line day 4", formatHudLine(hud), "L43 · DAY 4/14 · P2");
+
+const sprint28 = resolveSchedule({
+  anchorLesson: 43,
+  anchorStartDate: "2026-12-26",
+  sprintLessons: [43]
+}, "2027-01-16");
+eq("sprint 28d still L43", sprint28.currentLesson, 43);
+eq("sprint 28d day 8 of second half", [sprint28.cycleDay, sprint28.status], [8, "consolidation_sprint"]);
+eq("L44 after 28d sprint", resolveSchedule({
+  anchorLesson: 43,
+  anchorStartDate: "2026-12-26",
+  sprintLessons: [43]
+}, "2027-01-23").currentLesson, 44);
 
 if (failed) {
   console.error(`\n${failed} failed`);

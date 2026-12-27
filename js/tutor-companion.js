@@ -21,11 +21,11 @@ import {
   setHabitConfig,
   waitForFirebase
 } from "./firebase-store.js";
-import { toRuby } from "./content-adapter.js";
+import { toRuby, formatJapaneseNoOrphan } from "./content-adapter.js";
 import {
   computeScheduleState,
   configPatchFromSnapshot,
-  formatHeaderLine,
+  formatHudLine,
   lessonRoadmap,
   persistFields,
   formatShortDate,
@@ -45,7 +45,7 @@ const HABIT_MOUNT_IDS = Object.freeze({
   comboModal: "habit-combo-modal"
 });
 
-export const TUTOR_VERSION = "2.0.8";
+export const TUTOR_VERSION = "2.1.0";
 export const DEFAULT_CURRENT_LESSON = DEFAULT_HABIT_CONFIG.currentLesson; // 43
 export const COMBO_TARGET = 5;
 export const COMBO_SECONDS = 90;
@@ -137,7 +137,7 @@ function esc(value) {
 }
 
 function furigana(src) {
-  return toRuby(src);
+  return formatJapaneseNoOrphan(toRuby(src));
 }
 
 function nowIso() {
@@ -619,6 +619,7 @@ function defaultCycleFields() {
     anchorLesson: DEFAULT_CURRENT_LESSON,
     anchorStartDate: today,
     sprintOffsetDays: 0,
+    sprintLessons: [],
     frozenLesson: null,
     frozenCycleDay: null
   };
@@ -655,7 +656,7 @@ export async function loadCycleConfig() {
   const next = { ...base, ...patch, schedule: snap };
   const keys = [
     "currentLesson", "cycleDay", "cyclePhase", "anchorLesson",
-    "anchorStartDate", "sprintOffsetDays", "nextSessionIso", "lastCycleTickDate"
+    "anchorStartDate", "sprintOffsetDays", "sprintLessons", "nextSessionIso", "lastCycleTickDate"
   ];
   const changed = keys.some(k => String(next[k] ?? "") !== String(base[k] ?? ""));
   if (changed) {
@@ -691,16 +692,17 @@ export async function setCycleDay(day, extra = {}) {
   return synced;
 }
 
-export async function saveScheduleAnchor({ anchorLesson, anchorStartDate, sprintOffsetDays } = {}) {
+export async function saveScheduleAnchor({ anchorLesson, anchorStartDate, sprintOffsetDays, sprintLessons } = {}) {
   const cfg = await getHabitConfig();
   const persist = persistFields({
     anchorLesson: anchorLesson ?? cfg.anchorLesson,
     anchorStartDate: anchorStartDate ?? cfg.anchorStartDate,
-    sprintOffsetDays: sprintOffsetDays ?? cfg.sprintOffsetDays ?? 0
+    sprintOffsetDays: sprintOffsetDays ?? cfg.sprintOffsetDays ?? 0,
+    sprintLessons: sprintLessons ?? cfg.sprintLessons ?? []
   });
   await setHabitConfig({
     ...persist,
-    consolidationMode: false,
+    consolidationMode: (persist.sprintLessons || []).length > 0,
     frozenLesson: null,
     frozenCycleDay: null
   });
@@ -717,26 +719,31 @@ export async function saveScheduleAnchor({ anchorLesson, anchorStartDate, sprint
 
 export async function toggleConsolidationSprint(force) {
   const cfg = await loadCycleConfig();
-  const on = typeof force === "boolean" ? force : !cfg.consolidationMode;
-  if (on === !!cfg.consolidationMode) {
-    return cfg;
-  }
   const snap = computeScheduleState(cfg);
+  const lesson = snap.currentLesson;
+  const set = new Set((cfg.sprintLessons || []).map(Number));
+  const on = typeof force === "boolean" ? force : !set.has(lesson);
+  if (on) set.add(lesson);
+  else set.delete(lesson);
+  const sprintLessons = [...set].filter((n) => n >= 1 && n <= 50);
   const patch = on
     ? {
       consolidationMode: true,
       consolidationStartedIso: nowIso(),
       consolidationEndsIso: addDaysIso(CYCLE_DAYS),
       dailyNewCardCap: 0,
-      sprintOffsetDays: (Number(cfg.sprintOffsetDays) || 0) + CYCLE_DAYS,
+      sprintLessons,
+      sprintOffsetDays: CYCLE_DAYS,
       frozenLesson: snap.currentLesson,
       frozenCycleDay: snap.cycleDay
     }
     : {
-      consolidationMode: false,
+      consolidationMode: sprintLessons.length > 0,
       consolidationStartedIso: "",
       consolidationEndsIso: "",
       dailyNewCardCap: DEFAULT_HABIT_CONFIG.dailyNewCardCap,
+      sprintLessons,
+      sprintOffsetDays: sprintLessons.length ? CYCLE_DAYS : 0,
       frozenLesson: null,
       frozenCycleDay: null
     };
@@ -1203,7 +1210,7 @@ function ringSvg(fraction, color, label) {
   const offset = RING_C * (1 - pct);
   return `<svg class="mnn-tc-ring" viewBox="0 0 48 48" role="img" aria-label="${esc(label)} ${Math.round(pct * 100)}%">
     <circle class="mnn-tc-ring-track" cx="24" cy="24" r="${RING_R}" fill="none" stroke-width="4"></circle>
-    <circle class="mnn-tc-ring-arc" cx="24" cy="24" r="${RING_R}" fill="none" stroke="${esc(color)}"
+    <circle class="mnn-tc-ring-arc hd-ring-fg" cx="24" cy="24" r="${RING_R}" fill="none" stroke="${esc(color)}"
       stroke-width="4" stroke-linecap="round" stroke-dasharray="${RING_C.toFixed(3)}"
       stroke-dashoffset="${offset.toFixed(3)}" transform="rotate(-90 24 24)"></circle>
   </svg>`;
@@ -1329,9 +1336,10 @@ function consolidationMarkup(cfg, radar) {
     <div class="mnn-tc-consol-head">
       <h4>Consolidation Sprint</h4>
       <label class="mnn-tc-switch">
-        <input type="checkbox" data-action="toggle-consolidation" ${on ? "checked" : ""}>
+        <input type="checkbox" class="nao-sprint-btn" data-action="toggle-consolidation-check" ${on ? "checked" : ""}>
         <span>${on ? "On · 14-day review" : "Off"}</span>
       </label>
+      <button type="button" class="mnn-tc-btn nao-sprint-btn" data-action="toggle-consolidation">${on ? "End +14d Sprint" : "Pause Current Lesson (+14d Consolidation Sprint)"}</button>
     </div>
     <p class="mnn-tc-hint">${recommended ? "Recommended after Lesson 46 and Lesson 50." : "Locks new-lesson intake (daily new cap 0) and builds a Nao-san free-talk brief."}</p>
     ${on ? `<pre class="mnn-tc-brief">${esc(buildConsolidationBrief(cfg, radar))}</pre>` : ""}
@@ -1357,7 +1365,7 @@ function lessonCardMarkup(lesson, mastery) {
       <span class="mnn-tc-ln">L${String(lesson.n).padStart(2, "0")}</span>
       <h4>${esc(lesson.title)}</h4>
     </header>
-    <p class="mnn-tc-jp">${furigana(lesson.jp || "")}</p>
+    <p class="mnn-tc-jp mastery-example-jp">${furigana(lesson.jp || "")}</p>
     ${dualMasteryMarkup(m)}
     ${m.hankoSealUnlocked ? `<p class="mnn-tc-seal">Hanko 済 unlocked</p>` : radar ? `<p class="mnn-tc-gap">Needs live speech</p>` : ""}
   </article>`;
@@ -1420,21 +1428,25 @@ function roadmapMarkup(cfg) {
 }
 
 function naoMarkup(cfg, mastery, cycle, radar) {
-  return `<div class="mnn-tc-nao mnn-tc-dialogue" data-lesson-id="${cfg.currentLesson}">
-    <p class="mnn-tc-speaker">直人先生</p>
-    ${cycleBarMarkup(cfg)}
-    ${scheduleLinkMarkup(cfg)}
-    ${phaseSwitcherMarkup(cfg)}
-    <section class="mnn-tc-card mnn-tc-current">
-      <p class="mnn-tc-kicker">Current lesson</p>
-      <h3>L${String(cfg.currentLesson).padStart(2, "0")} ${esc(getLesson(cfg.currentLesson)?.title || "")}</h3>
-      ${dualMasteryMarkup(mastery)}
-    </section>
-    ${coldOpenMarkup(cfg, cycle, radar)}
-    ${spokenListMarkup(mastery)}
-    ${comboListMarkup(cycle)}
-    ${sessionTwoMarkup(cfg)}
-    ${consolidationMarkup(cfg, radar)}
+  return `<div class="mnn-tc-nao mnn-tc-dialogue nao-split-grid" data-lesson-id="${cfg.currentLesson}">
+    <div class="nao-phase-list">
+      <p class="mnn-tc-speaker">直人先生</p>
+      ${cycleBarMarkup(cfg)}
+      ${scheduleLinkMarkup(cfg)}
+      ${phaseSwitcherMarkup(cfg)}
+      ${consolidationMarkup(cfg, radar)}
+    </div>
+    <div class="nao-watchlist">
+      <section class="mnn-tc-card mnn-tc-current">
+        <p class="mnn-tc-kicker">Current lesson</p>
+        <h3>L${String(cfg.currentLesson).padStart(2, "0")} ${esc(getLesson(cfg.currentLesson)?.title || "")}</h3>
+        ${dualMasteryMarkup(mastery)}
+      </section>
+      ${coldOpenMarkup(cfg, cycle, radar)}
+      ${spokenListMarkup(mastery)}
+      ${comboListMarkup(cycle)}
+      ${sessionTwoMarkup(cfg)}
+    </div>
   </div>`;
 }
 
@@ -1645,7 +1657,9 @@ export async function paintLessons(root) {
     ? `<p class="mnn-tc-empty" data-gap-empty>No JLPT-ready lessons still waiting on live speech with Nao-san.</p>`
     : "";
   const cfg = await loadCycleConfig();
-  el.innerHTML = `<div class="mnn-tc-lessons">${lessonsToolbarMarkup()}${roadmapMarkup(cfg)}<div class="mnn-tc-grid">${cards}${empty}</div></div>`;
+  const focus = rows.find(l => Number(l.n) === Number(cfg.currentLesson)) || rows[0];
+  const inspector = inspectorMarkup(focus);
+  el.innerHTML = `<div class="mnn-tc-lessons mastery-split-grid"><div class="mastery-list-pane">${lessonsToolbarMarkup()}${roadmapMarkup(cfg)}<div class="mnn-tc-grid">${cards}${empty}</div></div>${inspector}</div>`;
   bindRoot(el);
   return el;
 }
@@ -1655,7 +1669,7 @@ export async function paintCycleBar(root) {
   if (!el) return null;
   const cfg = await loadCycleConfig();
   const snap = cfg.schedule || computeScheduleState(cfg);
-  const line = formatHeaderLine(snap);
+  const line = formatHudLine(snap);
   const status = document.getElementById("washi-schedule-status");
   if (el.matches("[data-habit-cycle-slot]")) {
     if (status) status.textContent = line;
@@ -1674,6 +1688,32 @@ function bindRoot(root) {
   root.addEventListener("change", onRootChange);
 }
 
+function inspectorMarkup(lesson) {
+  if (!lesson) return `<div class="mastery-inspector-pane hud-glass"></div>`;
+  const extra = contentPoints(lesson.n);
+  const grams = extra.length ? extra : (Array.isArray(lesson.points) ? lesson.points : []);
+  const list = grams.map(pt => {
+    if (Array.isArray(pt)) {
+      return `<li><strong class="jp-text">${furigana(pt[0] || "")}</strong> ${esc(pt[1] || "")}</li>`;
+    }
+    return `<li><strong>${esc(pt.pattern || "")}</strong> ${esc(pt.short || pt.note || "")}</li>`;
+  }).join("");
+  return `<div class="mastery-inspector-pane hud-glass">
+        <p class="mnn-tc-kicker">Lesson inspector</p>
+        <h3>L${lesson.n} ${esc(lesson.title || "")}</h3>
+        <p class="mnn-tc-jp mastery-example-jp">${furigana(lesson.jp || "")}</p>
+        ${list ? `<ul class="mastery-grammar-list">${list}</ul>` : ""}
+        <button type="button" class="hd-btn hd-wide" data-action="launch-lesson" data-lesson="${lesson.n}">Launch Lesson ${lesson.n} Drill</button>
+      </div>`;
+}
+
+function paintInspector(lessonId) {
+  const pane = document.querySelector("#habit-lessons .mastery-inspector-pane");
+  if (!pane) return;
+  const lesson = getLesson(lessonId) || { n: lessonId, title: `Lesson ${lessonId}`, jp: "", points: [] };
+  pane.outerHTML = inspectorMarkup(lesson);
+}
+
 async function onRootClick(ev) {
   const radarBtn = ev.target.closest("[data-radar]");
   if (radarBtn) {
@@ -1687,7 +1727,11 @@ async function onRootClick(ev) {
     return;
   }
   const action = ev.target.closest("[data-action]");
-  if (!action) return;
+  if (!action) {
+    const lessonCard = ev.target.closest("#habit-lessons [data-lesson-id]");
+    if (lessonCard) paintInspector(Number(lessonCard.getAttribute("data-lesson-id")));
+    return;
+  }
   const name = action.getAttribute("data-action");
   if (name === "copy-preply") {
     const { ok } = await copyPreplyPrepNote();
@@ -1712,6 +1756,12 @@ async function onRootClick(ev) {
     if (window.HabitEngine && typeof window.HabitEngine.openScheduleSettings === "function") {
       window.HabitEngine.openScheduleSettings();
     }
+  } else if (name === "toggle-consolidation") {
+    await toggleConsolidationSprint();
+    await refreshAll();
+  } else if (name === "launch-lesson") {
+    if (typeof window.goto === "function") window.goto("#/run");
+    else location.hash = "#/run";
   }
 }
 
@@ -1729,7 +1779,7 @@ async function onRootChange(ev) {
     await updateComboSentence(lessonId, live.getAttribute("data-combo-live"), { testedLive: live.checked });
     return;
   }
-  const consol = ev.target.closest("[data-action='toggle-consolidation']");
+  const consol = ev.target.closest("[data-action='toggle-consolidation-check']");
   if (consol) {
     await toggleConsolidationSprint(consol.checked);
   }

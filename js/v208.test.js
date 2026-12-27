@@ -24,11 +24,11 @@ const app = readFileSync(join(root, "js/app.js"), "utf8");
 const drill = readFileSync(join(root, "js/drill-engine.js"), "utf8");
 const tutor = readFileSync(join(root, "js/tutor-companion.js"), "utf8");
 
-ok("cache-bust css 2.0.8", index.includes("design-tokens.css?v=2.0.8"));
-ok("cache-bust app 2.0.8", index.includes("app.js?v=2.0.8"));
-ok("no leftover 2.0.7 cache-bust", !index.includes("?v=2.0.7"));
-ok("HABIT_VERSION 2.0.8", app.includes('HABIT_VERSION = "2.0.8"'));
-ok("TUTOR_VERSION 2.0.8", tutor.includes('TUTOR_VERSION = "2.0.8"'));
+ok("cache-bust css 2.1.0", index.includes("design-tokens.css?v=2.1.0"));
+ok("cache-bust app 2.1.0", index.includes("app.js?v=2.1.0"));
+ok("no leftover 2.0.8 cache-bust", !index.includes("?v=2.0.8"));
+ok("HABIT_VERSION 2.1.0", app.includes('HABIT_VERSION = "2.1.0"'));
+ok("TUTOR_VERSION 2.1.0", tutor.includes('TUTOR_VERSION = "2.1.0"'));
 
 ok("dark kh-pct", css.includes(".stat.kanji-home .kh-pct"));
 ok("dark lv", css.includes(".stat.kanji-home .lv"));
@@ -45,10 +45,10 @@ ok("hd-wrong:disabled in tokens", css.includes(".hd-btn.hd-wrong:disabled"));
 ok("hd-correct:disabled in drill css", drill.includes(".hd-btn.hd-correct:disabled"));
 ok("accent-jade-soft", drill.includes("var(--accent-jade-soft") && css.includes("--accent-jade-soft"));
 
-ok("sched card dark 0.96", app.includes("rgba(15, 21, 38, 0.96)") || app.includes("rgba(15,21,38,0.96)"));
-ok("sched card light 0.97", app.includes("rgba(255, 255, 255, 0.97)") || app.includes("rgba(255,255,255,0.97)"));
-ok("sched blur 20", app.includes("blur(20px)"));
-ok("sched road padding-right 16px", app.includes("padding-right:16px") || app.includes("padding-right: 16px"));
+ok("sched popover dark 0.96", css.includes("rgba(15, 21, 38, 0.96)") || css.includes("rgba(15,21,38,0.96)"));
+ok("schedule-anchor-popover", index.includes('id="schedule-anchor-popover"'));
+ok("anchor-lesson-input", index.includes('id="anchor-lesson-input"'));
+ok("hud-help-trigger", index.includes('id="hud-help-trigger"'));
 
 ok("hide companion on drill", css.includes('#habit-root[data-habit-tab="drill"] #habit-companion') && /data-habit-tab="drill"\] #habit-companion \{\s*display: none !important/s.test(css));
 ok("run-console-grid 62/38", /grid-template-columns:\s*minmax\(0,\s*62fr\)\s+minmax\(0,\s*38fr\)/.test(css) || css.includes("62% 38%"));

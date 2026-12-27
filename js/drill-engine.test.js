@@ -52,6 +52,7 @@ const guard = spokenGuardrail(12000);
 eq("very late still disables easy", [guard.easyDisabled, guard.recommend], [true, "hard"]);
 
 eq("space unrevealed spoken is reveal", spaceActionForCard({ itemType: "spoken_8s" }, { revealed: false }), "reveal");
+eq("space unrevealed furigana is reveal", spaceActionForCard({ itemType: "furigana" }, { revealed: false }), "reveal");
 eq("space revealed spoken is none until grade", spaceActionForCard({ itemType: "spoken_8s" }, { revealed: true }), "none");
 eq("space revealed awaiting grade is rate", spaceActionForCard({ itemType: "spoken_8s" }, { revealed: true, awaitingGrade: true }), "rate");
 eq("space scramble checks", spaceActionForCard({ itemType: "star_scramble" }, { checked: false }), "check");

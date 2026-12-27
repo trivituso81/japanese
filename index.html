@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <!-- no-referrer: Safari (esp. home-screen) still attaches a github.io Referer
      to media requests under same-origin, and translate_tts 404s on that. -->
@@ -19,8 +19,8 @@
 <link rel="manifest" href="site.webmanifest?v=20261017y">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=M+PLUS+Rounded+1c:wght@400;500;700&family=Outfit:wght@400;500;600;700&family=Zen+Maru+Gothic:wght@400;500;700;900&family=Shippori+Mincho:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/design-tokens.css?v=2.0.8">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Shippori+Mincho:wght@600;700&family=Zen+Maru+Gothic:wght@500;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=M+PLUS+Rounded+1c:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/design-tokens.css?v=2.1.0">
 <title>トムさんの勉強ガイド</title>
 <script>
 (function () {
@@ -3671,24 +3671,27 @@ document.addEventListener("DOMContentLoaded", function () {
 <!-- Habit Engine v2 Washi & Ink shell. Hidden on welcome + live play so
      #view is the only painter. Worker 1 never innerHTML-replaces #view. -->
 <div id="habit-root" hidden aria-hidden="true" data-habit-tab="today">
-  <header class="washi-top">
-    <div class="washi-brand">
+  <header class="washi-top app-topbar">
+    <div class="washi-brand hud-left">
       <span class="washi-mark">トムさんの勉強ガイド</span>
-      <span class="washi-sub">Golden Hour</span>
+      <span class="washi-sub">Sakura Day</span>
+      <button type="button" id="schedule-anchor-btn" aria-haspopup="dialog"
+        aria-controls="schedule-anchor-popover" aria-expanded="false"
+        title="14-day schedule">
+        <span id="washi-schedule-status">L43 · DAY 1/14 · P1</span>
+      </button>
     </div>
-    <div id="habit-cycle-bar" data-habit-cycle-slot>
-      <span id="washi-schedule-status">L43 · Day 1/14</span>
+    <div class="hud-center" id="habit-cycle-bar" data-habit-cycle-slot>
+      <div id="hud-run-progress" hidden>
+        <div class="hud-run-bar"><i id="hud-run-bar-fill"></i></div>
+        <span id="hud-run-count">00 / 00</span>
+      </div>
+      <div id="hud-streak-pill">🔥 0d</div>
     </div>
     <div class="washi-top-acts">
       <button type="button" class="washi-btn ghost washi-signin" id="washi-signin">Sign in to sync</button>
-      <button type="button" class="washi-icon-btn" id="washi-schedule-btn"
-        aria-label="14-day schedule" title="Schedule">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="5" width="18" height="16" rx="2"/>
-          <path d="M3 9h18M8 3v4M16 3v4"/>
-        </svg>
-      </button>
+      <button type="button" class="washi-icon-btn" id="hud-help-trigger"
+        aria-label="Replay tutorial" title="Help">?</button>
       <button type="button" class="washi-icon-btn" id="washi-sfx-toggle"
         aria-label="Mute sound effects" title="SFX on" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -3706,8 +3709,22 @@ document.addEventListener("DOMContentLoaded", function () {
           <path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.2 6.2 7.6 7.6M16.4 16.4l1.4 1.4M17.8 6.2 16.4 7.6M7.6 16.4 6.2 17.8"/>
         </svg>
       </button>
+      <button type="button" class="washi-icon-btn" id="run-exit-btn"
+        aria-label="Exit drill" title="Back to Today">✕</button>
     </div>
   </header>
+  <div id="schedule-anchor-popover" hidden role="dialog" aria-label="Schedule settings">
+    <label>Anchor lesson
+      <select id="anchor-lesson-input"></select>
+    </label>
+    <label>Day 1 date
+      <input type="date" id="anchor-date-input">
+    </label>
+    <button type="button" id="anchor-sprint-toggle" aria-pressed="false">
+      Pause Current Lesson (+14d Consolidation Sprint)
+    </button>
+    <div id="schedule-anchor-summary" class="mnn-sched-preview"></div>
+  </div>
   <nav id="habit-nav" aria-label="Habit engine">
     <button type="button" data-habit-tab="today" aria-current="page">
       <span class="washi-nav-ico" aria-hidden="true">今</span>Today
@@ -3722,33 +3739,51 @@ document.addEventListener("DOMContentLoaded", function () {
       <span class="washi-nav-ico" aria-hidden="true">参</span>Reference
     </button>
   </nav>
-  <div class="washi-stage">
+  <div class="washi-stage app-stage">
     <div class="washi-split">
       <div class="washi-main">
         <section id="habit-today">
-          <p class="washi-kicker">TODAY · HUD</p>
-          <article class="washi-hero" id="habit-today-hero">
-            <span class="hanko-seal" id="habit-hanko-demo" hidden aria-hidden="true">済</span>
-            <h2>Today’s Run</h2>
-            <p class="lead">Twenty minutes of interleaved recall — 60% from Lessons 1–42,
-              40% Lesson 43 micro-prep. Or keep the streak with a three-minute shield.</p>
-            <div class="washi-hero-acts">
-              <button type="button" class="washi-btn primary" id="habit-run-full">Start 20-Min Run</button>
-              <button type="button" class="washi-btn shield" id="habit-run-shield">Run 3-Min Streak Shield</button>
-              <button type="button" class="washi-btn ghost" id="habit-hanko-preview">Preview 済</button>
+          <div class="today-deck-grid">
+            <article class="hud-glass hud-halftone washi-hero" id="habit-today-hero">
+              <span class="hud-badge" id="today-phase-badge" style="color:var(--accent-indigo);background:var(--accent-indigo-soft)"><span>PHASE 1 · Input &amp; Shadowing</span></span>
+              <p class="washi-kicker" id="today-cycle-range">Cycle dates</p>
+              <h2 class="today-hero-title" id="today-lesson-title">Lesson 43</h2>
+              <p class="today-hero-jp jp-text" id="today-lesson-jp">今日の特訓</p>
+              <p class="lead">Twenty minutes of interleaved recall — 60% from Lessons 1–42,
+                40% Lesson 43 micro-prep. Or keep the streak with a three-minute shield.</p>
+              <div class="today-stat-row">
+                <div class="today-stat"><strong id="today-stat-due">0</strong><span>Due Cards</span></div>
+                <div class="today-stat"><strong id="today-stat-spoken">0</strong><span>Spoken Queue</span></div>
+                <div class="today-stat"><strong id="today-stat-traps">0</strong><span>Trap Watch</span></div>
+              </div>
+              <div class="washi-hero-acts">
+                <button type="button" class="hd-btn hd-wide washi-btn primary" id="habit-run-full">START DRILL</button>
+                <button type="button" class="washi-btn shield" id="habit-run-shield">⚡ Streak Shield (5 Quick Cards)</button>
+              </div>
+              <div class="washi-meta-row">
+                <span class="washi-chip">L43 current</span>
+                <span class="washi-chip matcha">JLPT ring</span>
+                <span class="washi-chip hanko">Spoken 済</span>
+                <span class="washi-chip shield">Amber shield</span>
+              </div>
+              <div class="washi-heatmap" aria-label="Week consistency" id="habit-heatmap">
+                <i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="shield"></i><i></i><i></i>
+              </div>
+            </article>
+            <div class="today-right-col">
+              <article class="hud-glass dual-rings-card">
+                <span class="hanko-seal" id="habit-hanko-demo" hidden aria-hidden="true">済</span>
+                <div class="dual-rings-row" id="today-dual-rings"></div>
+              </article>
+              <article class="hud-glass" style="margin-top:12px;padding:14px">
+                <p class="washi-kicker">14-day cycle</p>
+                <div class="cycle-strip" id="today-cycle-strip"></div>
+                <p class="washi-kicker" id="today-session-pips" style="margin-top:8px"></p>
+              </article>
             </div>
-            <div class="washi-meta-row">
-              <span class="washi-chip">L43 current</span>
-              <span class="washi-chip matcha">JLPT ring</span>
-              <span class="washi-chip hanko">Spoken 済</span>
-              <span class="washi-chip shield">Amber shield</span>
-            </div>
-            <div class="washi-heatmap" aria-label="Week consistency" id="habit-heatmap">
-              <i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="shield"></i><i></i><i></i>
-            </div>
-          </article>
+          </div>
         </section>
-        <section id="habit-lessons" class="washi-panel">
+        <section id="habit-lessons" class="washi-panel mastery-split-grid">
           <p class="washi-kicker">Dual mastery</p>
           <h2>Lessons 1–50</h2>
           <p>Matcha ring = JLPT readiness. Vermilion ring = spoken with Nao-san. Both unlock 済.</p>
@@ -3759,7 +3794,7 @@ document.addEventListener("DOMContentLoaded", function () {
           </div>
           <div id="habit-lesson-grid"></div>
         </section>
-        <section id="habit-nao" class="washi-panel">
+        <section id="habit-nao" class="washi-panel nao-split-grid">
           <p class="washi-kicker">直人先生</p>
           <h2>14-day Preply cycle</h2>
           <p>Phase 1 Mechanics Prep → Phase 2 Session 1 Live → Phase 3 Synthesis &amp; Traps → Phase 4 Session 2 Live.</p>
@@ -3770,7 +3805,7 @@ document.addEventListener("DOMContentLoaded", function () {
             <button type="button">Phase 4 · Session 2 Live</button>
           </div>
         </section>
-        <section id="habit-reference" class="washi-panel">
+        <section id="habit-reference" class="washi-panel reference-split-grid">
           <p class="washi-kicker">Reference</p>
           <p>Vocabulary, grammar, kanji, and verb pills stay in the original study views below this chrome.</p>
         </section>
@@ -3790,6 +3825,7 @@ document.addEventListener("DOMContentLoaded", function () {
   </div>
   <div id="habit-combo-modal" hidden></div>
 </div>
+<div id="hud-tutorial-layer" hidden></div>
 
 <footer class="foot">
   Progress saves on this device, and to your Google account when signed in.
@@ -12609,11 +12645,13 @@ function washiApplyTheme(theme) {
   document.documentElement.setAttribute("data-theme", t === "ink" ? "dark" : "light");
   try { localStorage.setItem(WASHI_THEME_KEY, t); } catch (e) {}
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", t === "ink" ? "#070B16" : "#FBE7C6");
+  if (meta) meta.setAttribute("content", t === "ink" ? "#0B0F1D" : "#F4F6FB");
   const btn = document.getElementById("washi-theme-toggle");
-  if (btn) btn.setAttribute("aria-label", t === "ink" ? "Switch to Golden Hour" : "Switch to Tokyo Midnight");
+  if (btn) btn.setAttribute("aria-label", t === "ink" ? "Switch to Sakura Day" : "Switch to Tokyo Midnight");
   const sub = document.querySelector(".washi-brand .washi-sub");
-  if (sub) sub.textContent = t === "ink" ? "Tokyo Midnight" : "Golden Hour";
+  if (sub) sub.textContent = t === "ink" ? "Tokyo Midnight" : "Sakura Day";
+  document.body.classList.toggle("washi-dark", t === "ink");
+  document.body.classList.toggle("dark-mode", t === "ink");
 }
 
 function washiReadTab() {
@@ -13045,6 +13083,6 @@ function wireBotnavScroll() {
   });
 }
 </script>
-<script type="module" src="./js/app.js?v=2.0.8"></script>
+<script type="module" src="./js/app.js?v=2.1.0"></script>
 </body>
 </html>

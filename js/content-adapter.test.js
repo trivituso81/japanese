@@ -10,7 +10,8 @@ import {
   getContrastiveNote,
   meaningContrastNote,
   VOCAB_FALLBACK_NOTE,
-  isGenericVocabNote
+  isGenericVocabNote,
+  formatJapaneseNoOrphan
 } from "./content-adapter.js";
 
 let failed = 0;
@@ -75,6 +76,9 @@ const grammar = {
   microNotes: { "ために": "ために needs a volitional action as the goal." }
 };
 eq("grammar trap keeps authored note", getContrastiveNote(grammar, "ために").note.includes("volitional"), true);
+
+const noOrphan = formatJapaneseNoOrphan("マイク・ミラーです");
+eq("no-orphan wraps katakana phrase", noOrphan.includes('class="jp-nowrap"') && noOrphan.includes("マイク・ミラーです"), true);
 
 if (failed) {
   console.error(`\n${failed} failed`);

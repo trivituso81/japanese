@@ -18,12 +18,12 @@ function eq(label, got, want) {
   }
 }
 
-const WANT = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
+const WANT = '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">';
 const index = readFileSync(join(root, "index.html"), "utf8");
 const match = index.match(/<meta name="viewport" content="[^"]+">/);
 eq("index.html viewport", match && match[0], WANT);
-eq("no maximum-scale", /maximum-scale/.test(index), false);
-eq("no user-scalable=no", /user-scalable\s*=\s*no/.test(index), false);
+eq("viewport-fit=cover", /viewport-fit=cover/.test(index), true);
+eq("maximum-scale=1", /maximum-scale=1/.test(index), true);
 
 const japanese = readFileSync(join(root, "japanese.html"), "utf8");
 eq("japanese.html viewport", /<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">/.test(japanese), true);

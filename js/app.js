@@ -21,7 +21,11 @@ import {
   toDrillCard,
   listCloze,
   listStarScrambles,
-  listVocab
+  listVocab,
+  listSpoken,
+  findFuriganaSeed,
+  formatJapaneseNoOrphan,
+  toRuby
 } from "./content-adapter.js";
 import {
   registerInventory,
@@ -33,17 +37,19 @@ import {
 } from "./fsrs-scheduler.js";
 import { mountDrill, startSession } from "./drill-engine.js";
 import { setSoundEnabled, isSoundEnabled } from "./audio-feedback.js";
-import { initTutorCompanion, onFullRunComplete, loadCycleConfig, saveScheduleAnchor } from "./tutor-companion.js";
+import { initTutorCompanion, onFullRunComplete, loadCycleConfig, saveScheduleAnchor, toggleConsolidationSprint } from "./tutor-companion.js";
 import {
   computeScheduleState,
   persistFields,
-  formatHeaderLine,
-  lessonRoadmap,
+  formatHudLine,
   formatShortDate,
-  localDateKey
+  localDateKey,
+  specHudPhase
 } from "./schedule-engine.js";
+import { SpokenTimer } from "./spoken-timer.js";
+import { TutorialEngine } from "./tutorial-engine.js";
 
-const HABIT_VERSION = "2.0.8";
+const HABIT_VERSION = "2.1.0";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -153,6 +159,7 @@ function typingTarget(el) {
 
 function onKeydown(e) {
   if (!habitShellActive()) return;
+  if (TutorialEngine.activeId) return;
   if (typingTarget(e.target)) return;
   if (e.code === "Space") e.preventDefault();
   if (!keySubscribers.length) return;
@@ -290,6 +297,25 @@ function replaceDisposable(list, card) {
   else list.push(card);
 }
 
+function isColdStartQueue() {
+  try {
+    const sched = window.HabitScheduler;
+    const inv = sched && typeof sched.getInventory === "function" ? sched.getInventory() : [];
+    return !inv.some(c => c && (Number(c.reps) > 0 || (c.state && c.state !== "New")));
+  } catch (e) {
+    return true;
+  }
+}
+
+function drillTypeOf(card) {
+  const t = card && card.itemType;
+  if (t === "spoken_8s") return "spoken";
+  if (t === "star_scramble") return "scramble";
+  if (t === "furigana") return "furigana";
+  if (t === "cloze") return "cloze";
+  return t || "";
+}
+
 function ensureHydratedMix(cards, currentLesson) {
   const out = (cards || []).filter(Boolean);
   const cur = Number(currentLesson) || 43;
@@ -307,17 +333,42 @@ function ensureHydratedMix(cards, currentLesson) {
     }
     return null;
   };
+  if (!out.some(c => c.itemType === "spoken_8s")) {
+    replaceDisposable(out, take(listSpoken, c => c.itemType === "spoken_8s"));
+  }
+  if (!out.some(c => c.itemType === "furigana" || (c.itemType === "cloze" && drillHasRuby(c) && Number(c.lessonId) <= 42))) {
+    let furi = null;
+    try { furi = findFuriganaSeed(cur); } catch (e) {}
+    if (furi) {
+      const id = furi.cardId || furi.id;
+      if (!used.has(id)) {
+        used.add(id);
+        replaceDisposable(out, furi);
+      }
+    }
+  }
   if (!out.some(c => c.itemType === "cloze")) {
     replaceDisposable(out, take(listCloze, c => c.itemType === "cloze"));
   }
   if (!out.some(c => c.itemType === "star_scramble")) {
     replaceDisposable(out, take(listStarScrambles, c => c.itemType === "star_scramble"));
   }
-  if (!out.some(drillHasRuby)) {
-    replaceDisposable(out, take(
-      () => listVocab().filter(v => Number(v.lessonId) >= 1 && Number(v.lessonId) < cur),
-      drillHasRuby
-    ));
+  if (isColdStartQueue()) {
+    const order = ["spoken", "furigana", "cloze", "scramble"];
+    const picked = [];
+    const rest = [];
+    const seenType = new Set();
+    for (const card of out) {
+      const t = drillTypeOf(card);
+      const want = order.indexOf(t);
+      if (want >= 0 && !seenType.has(t)) {
+        picked[want] = card;
+        seenType.add(t);
+      } else {
+        rest.push(card);
+      }
+    }
+    return picked.filter(Boolean).concat(rest).slice(0, 22);
   }
   const recallAt = out.findIndex(c => c.itemType === "cloze" || c.itemType === "star_scramble");
   if (recallAt > 0) {
@@ -375,13 +426,14 @@ export async function beginHabitRun(kind) {
     seedInventory();
     const session = await startRun(runKind);
     const currentLesson = (session && session.currentLesson) || DEFAULT_HABIT_CONFIG.currentLesson;
-    const cards = pinSmartFuriOpener(
-      ensureHydratedMix(
-        (session && session.items ? session.items : []).map(queueItemToDrill),
-        currentLesson
-      ),
+    const mixed = ensureHydratedMix(
+      (session && session.items ? session.items : []).map(queueItemToDrill),
       currentLesson
     );
+    /* Cold start keeps spec order [spoken, furigana, cloze, scramble]. */
+    const cards = isColdStartQueue()
+      ? mixed
+      : pinSmartFuriOpener(mixed, currentLesson);
     if (!cards.length) {
       paintDrillEmpty(
         runKind,
@@ -450,6 +502,7 @@ export function tryRoute(hash) {
   } else if (h === "#/run/shield") {
     beginHabitRun("shield_run");
   }
+  afterTabPaint(tab, h);
   return true;
 }
 
@@ -527,153 +580,147 @@ function paintHeatmap(heat) {
   }).join("");
 }
 
-function injectScheduleStyles() {
-  if (document.getElementById("mnn-sched-styles")) return;
-  const css = document.createElement("style");
-  css.id = "mnn-sched-styles";
-  css.textContent = `
-#habit-cycle-bar,#washi-schedule-status{cursor:pointer}
-#washi-schedule-modal[hidden]{display:none !important}
-#washi-schedule-modal{position:fixed;inset:0;z-index:90;background:rgba(7,11,22,.72);display:grid;place-items:center;padding:16px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
-.mnn-sched-card{background:rgba(255,255,255,0.97);color:var(--washi-ink,#1c1917);border:1px solid var(--washi-hairline,#E7E5E4);border-radius:20px;max-width:440px;width:100%;padding:18px;display:grid;gap:12px;box-shadow:var(--washi-shadow,0 24px 60px rgba(17,19,23,.25));backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
-html[data-theme="dark"] .mnn-sched-card,html[data-washi-theme="ink"] .mnn-sched-card{background:rgba(15,21,38,0.96)}
-.mnn-sched-card h3{margin:0;font-size:18px}
-.mnn-sched-card label{display:grid;gap:4px;font-size:13px;color:var(--washi-muted,#78716c)}
-.mnn-sched-card input,#washi-anchor-lesson,#washi-anchor-start{font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--washi-hairline,#E7E5E4);background:rgba(255,255,255,0.97);color:var(--washi-ink,#1c1917)}
-html[data-theme="dark"] .mnn-sched-card input,html[data-washi-theme="ink"] .mnn-sched-card input,html[data-theme="dark"] #washi-anchor-lesson,html[data-washi-theme="ink"] #washi-anchor-lesson,html[data-theme="dark"] #washi-anchor-start,html[data-washi-theme="ink"] #washi-anchor-start{background:rgba(15,21,38,0.96);color:#F8FAFC}
-.mnn-sched-preview{font-size:13px;line-height:1.5;margin:0;color:var(--washi-ink,#1c1917)}
-.mnn-sched-road{list-style:none;margin:0;padding:0;padding-right:16px;display:grid;gap:4px;max-height:180px;overflow:auto;font-size:12px}
-.mnn-sched-road li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--washi-hairline,#E7E5E4)}
-.mnn-sched-road li.is-current{font-weight:700;color:var(--washi-accent,#4338CA)}
-.mnn-sched-acts{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
-.mnn-sched-acts button{appearance:none;border:1px solid var(--washi-hairline,#E7E5E4);background:var(--washi-card,#fff);color:var(--washi-ink,#1c1917);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
-.mnn-sched-acts .primary{background:var(--washi-accent,#4338CA);color:#fff;border-color:var(--washi-accent,#4338CA)}
-html[data-washi-theme="ink"] .mnn-sched-acts .primary{color:#111317}
-`;
-  document.head.appendChild(css);
+function fillAnchorLessonSelect(sel, current) {
+  if (!sel) return;
+  if (!sel.options.length) {
+    for (let n = 1; n <= 50; n++) {
+      const opt = document.createElement("option");
+      opt.value = String(n);
+      opt.textContent = `Lesson ${n}`;
+      sel.appendChild(opt);
+    }
+  }
+  sel.value = String(current || 43);
 }
 
-function scheduleRoadList(cfg) {
+function scheduleSummaryHtml(snap) {
+  const hud = specHudPhase(snap.cycleDay);
+  return `<strong>Active Lesson</strong> L${snap.currentLesson}<br>
+    <strong>Cycle Day &amp; Phase</strong> Day ${snap.cycleDay}/14 · P${hud.phase} ${hud.phaseTitle}<br>
+    <strong>Session 1 Live (Day 7)</strong> ${formatShortDate(snap.session1YMD)}<br>
+    <strong>Session 2 Live (Day 14)</strong> ${formatShortDate(snap.session2YMD)}`;
+}
+
+function previewAnchorInputs() {
+  const lesson = Number(($("anchor-lesson-input") || {}).value) || 43;
+  const start = ($("anchor-date-input") || {}).value || localDateKey();
+  const sprintOn = ($("anchor-sprint-toggle") || {}).getAttribute("aria-pressed") === "true";
+  const cfg = {
+    anchorLesson: lesson,
+    anchorStartDate: start,
+    sprintLessons: sprintOn ? [lesson] : []
+  };
   const snap = computeScheduleState(cfg);
-  const rows = lessonRoadmap(cfg, snap.today, snap.anchorLesson, 50);
-  return rows.map(r => `<li class="${r.current ? "is-current" : ""}"><span>L${r.lessonId}</span><span>${r.rangeLabel}</span></li>`).join("");
+  const box = $("schedule-anchor-summary");
+  if (box) box.innerHTML = scheduleSummaryHtml(snap);
+  return snap;
 }
 
-function ensureScheduleModal() {
-  injectScheduleStyles();
-  let el = $("washi-schedule-modal");
-  if (el) return el;
-  el = document.createElement("div");
-  el.id = "washi-schedule-modal";
-  el.hidden = true;
-  el.setAttribute("hidden", "");
-  el.innerHTML = `<form class="mnn-sched-card" id="washi-schedule-form">
-    <h3>14-day schedule</h3>
-    <p class="mnn-sched-preview" data-sched-preview></p>
-    <label>Anchor lesson (1–50)
-      <input type="number" name="anchorLesson" id="washi-anchor-lesson" min="1" max="50" step="1" required>
-    </label>
-    <label>Cycle Day 1 date
-      <input type="date" name="anchorStartDate" id="washi-anchor-start" required>
-    </label>
-    <p class="mnn-sched-preview" data-sched-offset></p>
-    <ol class="mnn-sched-road" data-sched-road></ol>
-    <div class="mnn-sched-acts">
-      <button type="button" data-sched-close>Close</button>
-      <button type="submit" class="primary">Save</button>
-    </div>
-  </form>`;
-  document.body.appendChild(el);
-  el.addEventListener("click", ev => {
-    if (ev.target === el) closeScheduleSettings();
-  });
-  const form = el.querySelector("#washi-schedule-form");
-  form.addEventListener("submit", async ev => {
-    ev.preventDefault();
-    const lesson = Number(form.anchorLesson.value);
-    const start = String(form.anchorStartDate.value || "");
+function ensureSchedulePopover() {
+  const el = $("schedule-anchor-popover");
+  if (!el || el.dataset.bound === "1") return el;
+  el.dataset.bound = "1";
+  fillAnchorLessonSelect($("anchor-lesson-input"), 43);
+  const lesson = $("anchor-lesson-input");
+  const date = $("anchor-date-input");
+  const sprint = $("anchor-sprint-toggle");
+  if (lesson) lesson.addEventListener("change", async () => {
+    const snap = previewAnchorInputs();
     try {
-      await saveScheduleAnchor({
-        ...persistFields({
-          anchorLesson: lesson,
-          anchorStartDate: start,
-          sprintOffsetDays: 0
-        })
-      });
+      await saveScheduleAnchor(persistFields({
+        anchorLesson: snap.anchorLesson,
+        anchorStartDate: snap.anchorStartDate,
+        sprintLessons: snap.sprintLessons
+      }));
       await paintHeaderSchedule();
       await refreshTodayChrome();
-      closeScheduleSettings();
-    } catch (e) {
-      console.warn("[habit] save schedule", e);
-    }
+    } catch (e) { console.warn("[habit] save schedule", e); }
   });
-  form.querySelector("[data-sched-close]").addEventListener("click", () => closeScheduleSettings());
-  const preview = () => {
-    const cfg = {
-      anchorLesson: Number(form.anchorLesson.value) || 43,
-      anchorStartDate: form.anchorStartDate.value,
-      sprintOffsetDays: 0
-    };
-    const snap = computeScheduleState(cfg);
-    const node = el.querySelector("[data-sched-preview]");
-    if (node) node.textContent = formatHeaderLine(snap);
-    const road = el.querySelector("[data-sched-road]");
-    if (road) road.innerHTML = scheduleRoadList(cfg);
-  };
-  form.anchorLesson.addEventListener("input", preview);
-  form.anchorStartDate.addEventListener("input", preview);
+  if (date) date.addEventListener("change", async () => {
+    const snap = previewAnchorInputs();
+    try {
+      await saveScheduleAnchor(persistFields({
+        anchorLesson: snap.anchorLesson,
+        anchorStartDate: snap.anchorStartDate,
+        sprintLessons: snap.sprintLessons
+      }));
+      await paintHeaderSchedule();
+      await refreshTodayChrome();
+    } catch (e) { console.warn("[habit] save schedule", e); }
+  });
+  if (sprint) sprint.addEventListener("click", async () => {
+    const on = sprint.getAttribute("aria-pressed") !== "true";
+    sprint.setAttribute("aria-pressed", on ? "true" : "false");
+    try {
+      await toggleConsolidationSprint(on);
+      previewAnchorInputs();
+      await paintHeaderSchedule();
+      await refreshTodayChrome();
+    } catch (e) { console.warn("[habit] sprint toggle", e); }
+  });
+  document.addEventListener("pointerdown", ev => {
+    if (el.hidden) return;
+    const btn = $("schedule-anchor-btn");
+    if (el.contains(ev.target) || (btn && btn.contains(ev.target))) return;
+    closeScheduleSettings();
+  });
   return el;
 }
 
 export async function openScheduleSettings() {
-  const el = ensureScheduleModal();
+  const el = ensureSchedulePopover();
+  if (!el) return;
   let cfg = {};
   try { cfg = await loadCycleConfig(); } catch (e) { cfg = cacheGet("config", DEFAULT_HABIT_CONFIG) || {}; }
   const snap = computeScheduleState(cfg);
-  const form = el.querySelector("#washi-schedule-form");
-  form.anchorLesson.value = snap.anchorLesson;
-  form.anchorStartDate.value = snap.anchorStartDate || localDateKey();
-  const offset = el.querySelector("[data-sched-offset]");
-  if (offset) {
-    offset.textContent = snap.sprintOffsetDays
-      ? `Consolidation has paused ${snap.sprintOffsetDays} day${snap.sprintOffsetDays === 1 ? "" : "s"}. Saving a new Day 1 clears that pause.`
-      : `Sprint offset is 0.`;
-  }
-  el.querySelector("[data-sched-preview]").textContent = formatHeaderLine(snap);
-  el.querySelector("[data-sched-road]").innerHTML = scheduleRoadList(cfg);
+  fillAnchorLessonSelect($("anchor-lesson-input"), snap.anchorLesson);
+  const date = $("anchor-date-input");
+  if (date) date.value = snap.anchorStartDate || localDateKey();
+  const sprint = $("anchor-sprint-toggle");
+  if (sprint) sprint.setAttribute("aria-pressed", (snap.sprintLessons || []).includes(snap.currentLesson) ? "true" : "false");
+  const box = $("schedule-anchor-summary");
+  if (box) box.innerHTML = scheduleSummaryHtml(snap);
   el.hidden = false;
   el.removeAttribute("hidden");
+  const btn = $("schedule-anchor-btn");
+  if (btn) btn.setAttribute("aria-expanded", "true");
 }
 
 export function closeScheduleSettings() {
-  const el = $("washi-schedule-modal");
+  const el = $("schedule-anchor-popover");
   if (!el) return;
   el.hidden = true;
   el.setAttribute("hidden", "");
+  const btn = $("schedule-anchor-btn");
+  if (btn) btn.setAttribute("aria-expanded", "false");
 }
 
 async function paintHeaderSchedule() {
   let cfg = cacheGet("config", DEFAULT_HABIT_CONFIG) || DEFAULT_HABIT_CONFIG;
   try { cfg = await loadCycleConfig(); } catch (e) {}
   const snap = computeScheduleState(cfg);
-  const line = formatHeaderLine(snap);
+  const line = formatHudLine(snap);
   const status = $("washi-schedule-status");
   const bar = $("habit-cycle-bar");
   if (status) status.textContent = line;
-  else if (bar) bar.textContent = line;
   if (bar) bar.title = line;
+  const streak = $("hud-streak-pill");
+  if (streak && !streak.dataset.locked) {
+    const n = (cfg && cfg.currentStreak) || 0;
+    streak.textContent = `🔥 ${n}d`;
+  }
   return snap;
 }
 
 function bindScheduleControls() {
   const open = ev => {
     ev.preventDefault();
-    openScheduleSettings();
+    const pop = $("schedule-anchor-popover");
+    if (pop && !pop.hidden) closeScheduleSettings();
+    else openScheduleSettings();
   };
-  const btn = $("washi-schedule-btn");
+  const btn = $("schedule-anchor-btn") || $("washi-schedule-btn");
   if (btn) btn.addEventListener("click", open);
-  const bar = $("habit-cycle-bar");
-  if (bar) bar.addEventListener("click", open);
   window.addEventListener("mnn:schedule", () => {
     paintHeaderSchedule();
     refreshTodayChrome();
@@ -689,6 +736,23 @@ function bindScheduleControls() {
   });
 }
 
+function paintTodayCycleStrip(snap) {
+  const strip = $("today-cycle-strip");
+  if (!strip || !snap) return;
+  const day = snap.cycleDay || 1;
+  strip.innerHTML = Array.from({ length: 14 }, (_, i) => {
+    const d = i + 1;
+    const live = d === 7 || d === 14;
+    const cur = d === day ? " is-current" : "";
+    const pip = live ? " is-live" : "";
+    return `<div class="day-cell${cur}${pip}" title="Day ${d}"></div>`;
+  }).join("");
+  const pips = $("today-session-pips");
+  if (pips) {
+    pips.textContent = `Session 1 Live: ${formatShortDate(snap.session1YMD)} · Session 2 Live: ${formatShortDate(snap.session2YMD)}`;
+  }
+}
+
 async function refreshTodayChrome() {
   let summary = null;
   try { summary = await getTodaySummary(); } catch (e) { return; }
@@ -696,6 +760,31 @@ async function refreshTodayChrome() {
   let snap = null;
   try { snap = computeScheduleState(await getHabitConfig()); } catch (e) {}
   const lesson = (snap && snap.currentLesson) || summary.currentLesson || 43;
+  const hud = specHudPhase(snap ? snap.cycleDay : 1);
+  const badge = $("today-phase-badge");
+  if (badge) badge.innerHTML = `<span>PHASE ${hud.phase} · ${hud.phaseTitle}</span>`;
+  const range = $("today-cycle-range");
+  if (range && snap) {
+    range.textContent = `${formatShortDate(snap.cycleStartDate)} – ${formatShortDate(snap.cycleEndDate)}`;
+  }
+  const title = $("today-lesson-title");
+  if (title) title.textContent = `Lesson ${lesson}`;
+  const jp = $("today-lesson-jp");
+  if (jp) {
+    const row = (readOnlyLessons() || []).find(l => Number(l.n) === lesson);
+    jp.innerHTML = formatJapaneseNoOrphan(toRuby((row && (row.jp || row.title)) || "今日の特訓"));
+  }
+  const due = $("today-stat-due");
+  if (due) due.textContent = String(summary.fullRunCount || 0);
+  const spoken = $("today-stat-spoken");
+  if (spoken) spoken.textContent = String(summary.fullRunCount || 0);
+  const traps = $("today-stat-traps");
+  if (traps) traps.textContent = String(summary.shieldRunCount || 0);
+  const fullBtn = $("habit-run-full");
+  if (fullBtn) {
+    const n = summary.fullRunCount || 0;
+    fullBtn.textContent = n ? `START DRILL · ${n}` : "START DRILL";
+  }
   const lead = document.querySelector("#habit-today-hero .lead");
   if (lead) {
     const n = summary.fullRunCount;
@@ -725,14 +814,33 @@ async function refreshTodayChrome() {
       <span class="washi-chip shield">Shield ${summary.shieldRunCount}${paused}</span>
       <span class="washi-chip hanko">Streak ${streak}</span>`;
   }
+  const streakPill = $("hud-streak-pill");
+  if (streakPill) streakPill.textContent = `🔥 ${summary.currentStreak || 0}d`;
   const shieldBtn = $("habit-run-shield");
   if (shieldBtn) {
     shieldBtn.disabled = false;
     shieldBtn.title = summary.canShield
-      ? "3-minute overdue catch-up"
+      ? "5-card Streak Shield"
       : "No overdue cards right now — Shield will say so if you tap it.";
   }
   paintHeatmap(summary.heatmap);
+  paintTodayCycleStrip(snap);
+  const rings = $("today-dual-rings");
+  if (rings && !rings.dataset.ready) {
+    rings.dataset.ready = "1";
+    rings.innerHTML = `
+      <div class="mnn-tc-ring-wrap"><svg class="mnn-tc-ring" viewBox="0 0 100 100" width="100" height="100">
+        <circle cx="50" cy="50" r="42" fill="none" stroke="var(--ref-track-bg)" stroke-width="8"/>
+        <circle class="hd-ring-fg" cx="50" cy="50" r="42" fill="none" stroke="var(--accent-cyan)" stroke-width="8"
+          stroke-dasharray="263.89" stroke-dashoffset="80" transform="rotate(-90 50 50)"/></svg>
+        <span class="mnn-tc-ring-label">JLPT</span></div>
+      <div class="mnn-tc-ring-wrap"><svg class="mnn-tc-ring" viewBox="0 0 100 100" width="100" height="100">
+        <circle cx="50" cy="50" r="42" fill="none" stroke="var(--ref-track-bg)" stroke-width="8"/>
+        <circle class="hd-ring-fg" cx="50" cy="50" r="42" fill="none" stroke="var(--accent-indigo)" stroke-width="8"
+          stroke-dasharray="263.89" stroke-dashoffset="120" transform="rotate(-90 50 50)"/></svg>
+        <span class="mnn-tc-ring-label">Spoken &lt;8s</span></div>`;
+  }
+  requestAnimationFrame(() => TutorialEngine.maybeTrigger("tut_screen_today"));
 }
 
 function bindRunCtas() {
@@ -788,9 +896,47 @@ function recoverHabitHash() {
   if (HASH_TAB[h]) tryRoute(h);
 }
 
+function afterTabPaint(tab, hash) {
+  requestAnimationFrame(() => {
+    if (hash && hash.startsWith("#/run/shield")) TutorialEngine.maybeTrigger("tut_drill_shield");
+    else if (tab === "today") TutorialEngine.maybeTrigger("tut_screen_today");
+    else if (tab === "lessons") TutorialEngine.maybeTrigger("tut_screen_mastery");
+    else if (tab === "nao") TutorialEngine.maybeTrigger("tut_screen_nao");
+    else if (tab === "reference") TutorialEngine.maybeTrigger("tut_screen_reference");
+  });
+}
+
+async function syncTutorialCloud(state) {
+  try {
+    await setHabitConfig({ tutorialState: state });
+  } catch (e) { /* guest */ }
+}
+
 export async function bootstrap() {
   if (bootstrapped) return window.HabitEngine;
   bootstrapped = true;
+  TutorialEngine.init({
+    pauseTimerFn: () => SpokenTimer.pause(),
+    resumeTimerFn: () => SpokenTimer.resume(),
+    syncCloudFn: syncTutorialCloud
+  });
+  window.addEventListener("keydown", (e) => {
+    const hash = window.location.hash || "";
+    if (!hash.startsWith("#/run")) return;
+    if (TutorialEngine.activeId) return;
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) return;
+    if (document.getElementById("schedule-anchor-popover")?.hidden === false) return;
+    if (e.code === "Space" || e.key === " ") {
+      if (window.appState?.run && !window.appState.run.revealed) {
+        e.preventDefault();
+        if (window.HabitDrill && typeof window.HabitDrill.revealCurrentCard === "function") {
+          window.HabitDrill.revealCurrentCard();
+        }
+      }
+    }
+  });
   window.addEventListener("keydown", onKeydown);
   onAuthStateChanged(() => {
     refreshTodayChrome();
@@ -813,6 +959,8 @@ export async function bootstrap() {
   }
   bindRunCtas();
   bindScheduleControls();
+  const exit = $("run-exit-btn");
+  if (exit) exit.addEventListener("click", () => goHabit("#/today"));
   await waitForLegacy(15000);
   seedInventory();
   try { await loadCycleConfig(); } catch (e) { console.warn("[habit] loadCycleConfig", e); }
@@ -820,6 +968,10 @@ export async function bootstrap() {
   try { await initTutorCompanion(); } catch (e) { console.warn("[habit] initTutorCompanion", e); }
   try { await paintHeaderSchedule(); } catch (e) {}
   try { await refreshTodayChrome(); } catch (e) {}
+  try {
+    const cfg = await getHabitConfig();
+    if (cfg && cfg.tutorialState) TutorialEngine.mergeCloudState(cfg.tutorialState);
+  } catch (e) {}
   recoverHabitHash();
   return window.HabitEngine;
 }
@@ -837,7 +989,10 @@ const api = {
   beginHabitRun,
   seedInventory,
   openScheduleSettings,
-  closeScheduleSettings
+  closeScheduleSettings,
+  formatJapaneseNoOrphan,
+  TutorialEngine,
+  SpokenTimer
 };
 
 window.HabitEngine = api;

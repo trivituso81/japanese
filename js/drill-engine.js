@@ -24,6 +24,8 @@ import {
   isSoundEnabled
 } from "./audio-feedback.js";
 import { parseFuriganaParts, getContrastiveNote } from "./content-adapter.js";
+import { SpokenTimer, RING_CIRCUMFERENCE } from "./spoken-timer.js";
+import { TutorialEngine } from "./tutorial-engine.js";
 
 export const DRILL_MOUNT_ID = "habit-drill";
 export const SPOKEN_LIMIT_MS = 8000;
@@ -103,11 +105,36 @@ export function renderSmartFurigana(jp, opts) {
   const parts = parseFuriParts(jp);
   return parts.map(p => {
     if (p.k) {
+      const open = !hide || peek;
+      const cls = open ? "smart-ruby is-unblurred hd-ruby" : "smart-ruby hd-ruby";
       const rtClass = hide && !peek ? "hd-rt hd-rt-hidden" : "hd-rt";
-      return `<ruby class="hd-ruby">${esc(p.k)}<rt class="${rtClass}">${esc(p.y)}</rt></ruby>`;
+      return `<ruby class="${cls}" tabindex="0" role="button">${esc(p.k)}<rt class="${rtClass}">${esc(p.y)}</rt></ruby>`;
     }
-    return esc(String(p.t || "").replace(/[{}]/g, "")).replace(/___+|＿＿+/g, '<span class="hd-blank" aria-hidden="true">　</span>');
+    return esc(String(p.t || "").replace(/[{}]/g, "")).replace(/___+|＿＿+/g, '<span class="mnn-tc-cloze-slot hd-blank" aria-hidden="true">　</span>');
   }).join("");
+}
+
+export function drillTypeOf(card) {
+  const t = card && card.itemType;
+  if (t === "spoken_8s") return "spoken";
+  if (t === "star_scramble") return "scramble";
+  if (t === "furigana") return "furigana";
+  if (t === "cloze") return "cloze";
+  return t || "spoken";
+}
+
+function syncAppState() {
+  if (typeof window === "undefined") return;
+  const card = currentCard();
+  const ui = session && session.ui;
+  window.appState = window.appState || {};
+  window.appState.run = session ? {
+    revealed: !!(ui && (ui.revealed || ui.awaitingGrade || ui.checked || ui.locked)),
+    currentCard: card ? { type: drillTypeOf(card), itemType: card.itemType, id: card.id } : null,
+    index: session.index,
+    total: session.cards.length,
+    kind: session.runKind
+  } : null;
 }
 
 export function gradeCloze(card, choiceIndex) {
@@ -296,11 +323,11 @@ function revealControl() {
   return $("run-btn-reveal") || (mountEl && mountEl.querySelector(".hd-btn.hd-wide"));
 }
 
-/** Space on an unrevealed 8s spoken card must Reveal, not skip to grade. */
+/** Space on an unrevealed 8s spoken / furigana card must Reveal, not skip to grade. */
 export function spaceActionForCard(card, ui) {
   if (!card) return "none";
   const st = ui || {};
-  if (card.itemType === "spoken_8s" && !st.revealed) return "reveal";
+  if ((card.itemType === "spoken_8s" || card.itemType === "furigana") && !st.revealed) return "reveal";
   if (card.itemType === "star_scramble" && !st.checked) return "check";
   if (st.awaitingGrade) return "rate";
   return "none";
@@ -308,6 +335,7 @@ export function spaceActionForCard(card, ui) {
 
 function onWindowSpace(e) {
   if (e.code !== "Space" && e.key !== " ") return;
+  if (TutorialEngine.activeId) return;
   if (typingTarget(e.target)) return;
   if (!session) return;
   if (!habitRootVisible()) return;
@@ -476,7 +504,7 @@ function defaultUi(card) {
     const n = ((card && card.fragments) || []).length || 4;
     return { placed: Array(n).fill(null), selected: null, checked: false, awaitingGrade: false };
   }
-  if (type === "spoken_8s") {
+  if (type === "spoken_8s" || type === "furigana") {
     return {
       revealed: false,
       startedAt: performance.now(),
@@ -502,6 +530,7 @@ function defaultUi(card) {
 export function startSession(cards, opts) {
   const list = (cards && cards.length) ? cards.slice() : DEMO_QUEUE.slice();
   const o = opts || {};
+  SpokenTimer.cancel();
   session = {
     cards: list,
     index: 0,
@@ -537,6 +566,7 @@ export function getSession() {
 
 export function endSession() {
   cancelSpeak();
+  SpokenTimer.cancel();
   if (ringRaf) caf(ringRaf);
   ringRaf = 0;
   clearFuriPeek();
@@ -550,6 +580,12 @@ export function endSession() {
 
 export function peekFurigana() {
   if (!session || !mountEl) return;
+  const cardEl = mountEl.querySelector(".mnn-tc-card");
+  if (cardEl) {
+    cardEl.classList.toggle("furigana-all-open");
+    session.furiForced = cardEl.classList.contains("furigana-all-open");
+    return;
+  }
   session.furiPeek = true;
   mountEl.classList.add("hd-furi-peek");
   clearTimeout(furiTimer);
@@ -666,8 +702,11 @@ function checkScramble() {
 
 export function revealSpoken() {
   const card = currentCard();
-  if (!card || card.itemType !== "spoken_8s" || session.ui.revealed) return null;
-  const elapsed = performance.now() - session.ui.startedAt;
+  if (!card || session.ui.revealed) return null;
+  const type = card.itemType;
+  if (type !== "spoken_8s" && type !== "furigana") return null;
+  const latency = SpokenTimer.freezeOnReveal();
+  const elapsed = latency != null ? latency : Math.round(performance.now() - session.ui.startedAt);
   const frozen = freezeRingOnReveal(elapsed);
   session.ui.revealed = true;
   session.ui.elapsedMs = frozen.elapsedMs;
@@ -680,8 +719,9 @@ export function revealSpoken() {
   if (ringRaf) caf(ringRaf);
   ringRaf = 0;
   playChime("reveal");
-  speakJa(card.tts || speakableFromFuri(card.answerJp || ""));
+  if (type === "spoken_8s") speakJa(card.tts || speakableFromFuri(card.answerJp || ""));
   paint();
+  requestAnimationFrame(() => TutorialEngine.maybeTrigger("tut_drill_fsrs"));
   return frozen;
 }
 
@@ -741,6 +781,7 @@ export function rateCard(grade) {
     try { session.onGrade(rec); } catch (e) { console.warn("[habit-drill] onGrade", e); }
   }
   playChime(g === 1 ? "miss" : "ok");
+  SpokenTimer.cancel();
   session.index += 1;
   if (session.index >= session.cards.length) {
     session.done = true;
@@ -766,13 +807,42 @@ function furiOpts(card) {
 }
 
 function gradesHtml(ui) {
-  return `<div class="hd-grades" role="group" aria-label="FSRS rating">
+  const keys = { again: "Again [1]", hard: "Hard [2]", good: "Good [3]", easy: "Easy [4]" };
+  return `<div class="hd-grades run-fsrs-grid" role="group" aria-label="FSRS rating">
     ${FSRS_GRADES.map(g => {
       const rec = ui.recommend === g.id;
       const dis = g.id === "easy" && ui.easyDisabled;
       return `<button type="button" class="hd-btn${rec ? " hd-recommend" : ""}" data-hd-rate="${g.n}"
-        ${dis ? " disabled" : ""}>${g.n} · ${esc(g.label)}${rec ? " · recommended" : ""}${dis ? " · locked" : ""}</button>`;
+        ${dis ? " disabled" : ""}>${esc(keys[g.id] || g.label)}${rec ? " · recommended" : ""}${dis ? " · locked" : ""}</button>`;
     }).join("")}
+  </div>`;
+}
+
+function badgeFor(type) {
+  if (type === "spoken") return "SPOKEN";
+  if (type === "furigana") return "SMART FURIGANA";
+  if (type === "cloze") return "JLPT CLOZE";
+  if (type === "scramble") return "★ SCRAMBLE";
+  return String(type || "").toUpperCase();
+}
+
+function tensionDockHtml(ui, extraBtns) {
+  const frozen = !!(ui && ui.revealed);
+  const sec = frozen && ui.frozenMs != null ? (Math.min(15, ui.frozenMs / 1000)).toFixed(1) + "s" : "0.0s";
+  const state = frozen ? "frozen" : "calm";
+  return `<div class="hud-glass" style="height:84px;display:flex;align-items:center;gap:8px;padding:8px 10px">
+    <div class="tension-wrap" data-ring-state="${state}">
+      <svg viewBox="0 0 68 68" width="66" height="66" aria-hidden="true">
+        <circle cx="34" cy="34" r="28" fill="none" stroke="var(--ref-track-bg)" stroke-width="5.5"></circle>
+        <circle class="hd-ring-fg" id="spoken-tension-ring" cx="34" cy="34" r="28" fill="none"
+          stroke="var(--accent-indigo)" stroke-width="5.5" stroke-dasharray="${RING_CIRCUMFERENCE}"
+          stroke-dashoffset="0"></circle>
+      </svg>
+      <div class="hd-ring-time" id="spoken-timer-label" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;font-weight:800;font-size:12px">${sec}</div>
+    </div>
+    <button type="button" class="hd-btn" id="run-btn-furigana" data-hd-furi="1" style="width:56px;min-height:52px">F · かな</button>
+    <button type="button" class="hd-btn" id="run-btn-reset" data-hd-reset="1" style="width:56px;min-height:52px">R · ↺/🔊</button>
+    ${extraBtns || ""}
   </div>`;
 }
 
@@ -794,22 +864,28 @@ function paintCloze(card, ui) {
   const choices = (card.choices || []).map((c, i) => {
     let cls = "hd-btn";
     if (ui.locked) {
-      if (c.correct) cls += " hd-correct";
-      else if (i === ui.picked) cls += " hd-wrong";
+      if (c.correct) cls += " hd-correct is-correct";
+      else if (i === ui.picked) cls += " hd-wrong is-wrong";
     }
     return `<button type="button" class="${cls}" data-hd-choice="${i}" ${ui.locked ? "disabled" : ""}>
       <span class="hd-kicker">${i + 1}</span> ${renderSmartFurigana(c.text, f)}
     </button>`;
   }).join("");
   const note = ui.result && ui.result.microNote
-    ? `<p class="hd-note" role="status">${esc(ui.result.microNote)}</p>` : "";
+    ? `<p class="mnn-tc-note hd-note" role="status">${esc(ui.result.microNote)}</p>` : "";
+  const revealed = !!(ui.locked || ui.awaitingGrade);
   return `${progressHtml()}
     ${consoleGrid(
-      `<p class="hd-kicker">問題1 / 問題3 · Contrastive cloze${card.grammarFamilyTag ? " · " + esc(card.grammarFamilyTag) : ""}</p>
-    <p class="hd-prompt jp" lang="ja">${renderSmartFurigana(card.sentence, f)}</p>`,
-      `<div class="hd-choices">${choices}</div>
-    ${note}
-    ${ui.awaitingGrade ? gradesHtml(ui) : ""}`
+      `<span class="mnn-tc-badge" style="color:var(--accent-gold)"><span>JLPT CLOZE</span></span>
+    <span class="washi-chip">L${card.lessonId || ""}</span>
+    ${ (card.stability || 0) > 21 ? `<span class="mnn-tc-hanko hanko-seal">済</span>` : "" }
+    <p class="hd-prompt jp jp-text mnn-tc-prompt" lang="ja">${renderSmartFurigana(card.sentence, f)}</p>
+    ${note}`,
+      `<div class="run-thumb-dock">
+        ${tensionDockHtml(ui)}
+        <div class="mnn-tc-choices hd-choices">${choices}</div>
+        ${revealed ? gradesHtml(ui) : ""}
+      </div>`
     )}`;
 }
 
@@ -821,8 +897,9 @@ function paintStar(card, ui) {
   const slots = (card.fragments || [0, 1, 2, 3]).map((_, i) => {
     const frag = ui.placed[i];
     const lab = i === starSlot ? "★" : labels[i] || String(i + 1);
-    let cls = "hd-slot" + (i === starSlot ? " hd-star" : "") + (frag != null ? " hd-filled" : "");
-    if (ui.checked && ui.result && ui.result.correct) cls += " hd-ok";
+    let cls = "hd-slot scramble-slot" + (i === starSlot ? " hd-star" : "") + (frag != null ? " hd-filled" : "");
+    if (ui.checked && ui.result && ui.result.correct) cls += " hd-ok is-correct";
+    else if (ui.checked && ui.result && !ui.result.correct && frag != null && (card.correctOrder || [])[i] !== frag) cls += " is-wrong";
     if (ui.checked && anchors.has(frag)) cls += " hd-anchor";
     const body = frag != null ? renderSmartFurigana(card.fragments[frag], f) : "";
     return `<button type="button" class="${cls}" data-hd-slot="${i}">
@@ -845,11 +922,15 @@ function paintStar(card, ui) {
     : "";
   return `${progressHtml()}
     ${consoleGrid(
-      `<p class="hd-kicker">問題2 · 文の組み立て</p>
-    <div class="hd-slots">${slots}</div>`,
-      `<div class="hd-pool">${pills}</div>
-    ${note}
-    ${ui.awaitingGrade ? gradesHtml(ui) : `<p class="hd-kicker">Keys 1–4 slot fragments · Space to check</p>`}`
+      `<span class="mnn-tc-badge" style="color:var(--accent-crimson)"><span>★ SCRAMBLE</span></span>
+    <span class="washi-chip">L${card.lessonId || ""}</span>
+    <div class="hd-slots">${slots}</div>
+    ${note}`,
+      `<div class="run-thumb-dock">
+        ${tensionDockHtml(ui)}
+        <div class="mnn-tc-choices hd-pool">${pills}</div>
+        ${ui.awaitingGrade ? gradesHtml(ui) : `<p class="hd-kicker">Keys 1–4 slot fragments · Space to check</p>`}
+      </div>`
     )}`;
 }
 
@@ -857,55 +938,51 @@ function cardNoun(n) {
   return Number(n) === 1 ? "card" : "cards";
 }
 
-function ringStrokeColor(remaining01, frozenFast, frozenLate) {
-  if (frozenFast) return "var(--accent-jade, var(--washi-jade, #10b981))";
-  if (frozenLate) return "var(--washi-gold, var(--washi-crimson, #dc143c))";
-  const t = Math.max(0, Math.min(1, remaining01));
-  const cyan = [6, 182, 212];
-  const gold = [245, 197, 66];
-  const crimson = [225, 29, 72];
-  const mix = (a, b, p) => a.map((v, i) => Math.round(v + (b[i] - v) * p));
-  const rgb = t >= 0.5 ? mix(gold, cyan, (t - 0.5) * 2) : mix(crimson, gold, t * 2);
-  return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
-}
-
 function paintSpoken(card, ui) {
   const hideHint = (card.stability || 0) >= MATURE_STABILITY;
-  const elapsed = ui.revealed && ui.frozenMs != null ? ui.frozenMs : ui.elapsedMs;
-  const remaining = Math.max(0, (SPOKEN_LIMIT_MS - elapsed) / 1000);
-  const circ = 2 * Math.PI * 42;
-  const pct = Math.max(0, 1 - elapsed / SPOKEN_LIMIT_MS);
-  const dash = circ * (1 - pct);
-  const late = elapsed >= SPOKEN_LIMIT_MS;
-  const frozenFast = !!(ui.revealed && !late);
-  const frozenLate = !!(ui.revealed && late);
-  const ringCls = ui.revealed ? (late ? " hd-late" : " hd-fast") : (late ? " hd-late" : "");
-  const stroke = ringStrokeColor(pct, frozenFast, frozenLate);
   const answer = ui.revealed
     ? `<p class="hd-prompt jp" lang="ja">${renderSmartFurigana(card.answerJp, { hide: false })}</p>`
     : "";
   return `${progressHtml()}
     ${consoleGrid(
-      `<p class="hd-kicker">8-second spoken ring</p>
+      `<span class="mnn-tc-badge" style="color:var(--accent-indigo)"><span>SPOKEN</span></span>
+    <span class="washi-chip">L${card.lessonId || ""}</span>
+    ${(card.stability || 0) > 21 ? `<span class="mnn-tc-hanko hanko-seal">済</span>` : ""}
     <div class="hd-badges">
       <span class="hd-badge${card.register === "plain" ? " hd-plain" : ""}">${card.register === "plain" ? "普通形 Plain" : "丁寧形 Polite"}</span>
       ${hideHint || !card.grammarHint ? "" : `<span class="hd-badge">${esc(card.grammarHint)}</span>`}
     </div>
     <p class="hd-en">${esc(card.promptEn)}</p>
-    <div class="hd-ring-wrap">
-      <svg class="hd-ring${ringCls}" viewBox="0 0 100 100" aria-hidden="true">
-        <circle class="hd-ring-bg" cx="50" cy="50" r="42"></circle>
-        <circle class="hd-ring-fg" cx="50" cy="50" r="42"
-          stroke="${stroke}"
-          stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${dash.toFixed(2)}"></circle>
-      </svg>
-      <div class="hd-ring-time">${remaining.toFixed(1)}</div>
-      ${frozenFast ? `<span class="hd-fast-tag">FAST!</span>` : ""}
-    </div>
     ${answer}`,
-      `${ui.revealed
-      ? gradesHtml(ui)
-      : `<button type="button" class="hd-btn hd-wide" id="run-btn-reveal" data-hd-reveal="1">Reveal &amp; Hear Audio</button>`}`
+      `<div class="run-thumb-dock">
+        ${tensionDockHtml(ui)}
+        <p class="hd-kicker" style="background:var(--bg-sunken);padding:10px;border-radius:12px">Say it out loud, then Reveal.</p>
+        ${ui.revealed
+          ? gradesHtml(ui)
+          : `<button type="button" class="hd-btn hd-wide" id="run-btn-reveal" data-hd-reveal="1">REVEAL [Space]</button>`}
+      </div>`
+    )}`;
+}
+
+function paintFurigana(card, ui) {
+  const jp = card.sentence || card.answerJp || "";
+  const revealed = !!ui.revealed;
+  const meaning = revealed && card.meaningEn
+    ? `<p class="hd-en">${esc(card.meaningEn)}</p>`
+    : "";
+  return `${progressHtml()}
+    ${consoleGrid(
+      `<span class="mnn-tc-badge" style="color:var(--accent-cyan)"><span>SMART FURIGANA</span></span>
+    <span class="washi-chip">L${card.lessonId || ""}</span>
+    <p class="hd-prompt jp jp-text" lang="ja">${renderSmartFurigana(jp, { hide: !revealed, peek: !!session.furiForced })}</p>
+    ${meaning}`,
+      `<div class="run-thumb-dock">
+        ${tensionDockHtml(ui)}
+        <p class="hd-kicker" style="background:var(--bg-sunken);padding:10px;border-radius:12px">Tap a word or [F] to peek readings.</p>
+        ${revealed
+          ? gradesHtml(ui)
+          : `<button type="button" class="hd-btn hd-wide" id="run-btn-reveal" data-hd-reveal="1">REVEAL [Space]</button>`}
+      </div>`
     )}`;
 }
 
@@ -964,37 +1041,32 @@ function paintDone() {
     r.itemType === "spoken_8s" && r.responseMs > 0 && r.responseMs < SPOKEN_LIMIT_MS
   ).length;
   const elapsed = session.startedAt ? performance.now() - session.startedAt : 0;
-  return `<div class="hd-done hd-stage-clear">
-    <p class="hd-stage-kicker">STAGE CLEAR</p>
+  const spoken = session.results.filter(r => r.itemType === "spoken_8s" && r.responseMs > 0);
+  const mean = spoken.length
+    ? (spoken.reduce((a, r) => a + r.responseMs, 0) / spoken.length / 1000).toFixed(1)
+    : "—";
+  const under = spoken.length ? Math.round((fast / spoken.length) * 100) + "%" : "—";
+  return `<div class="hd-done hd-stage-clear hud-glass hud-halftone">
+    <p class="hd-stage-kicker hud-badge" style="color:var(--accent-gold)"><span>STAGE CLEAR</span></p>
     <h2 class="hd-stage-title" lang="ja">本日の特訓 完了!</h2>
+    <span class="hanko-seal is-slamming mnn-tc-hanko" style="width:76px;height:76px;font-size:28px">済</span>
     <div class="hd-stats" role="group" aria-label="Run stats">
-      <div class="hd-stat"><span class="hd-stat-n">${n}</span><span class="hd-stat-l">カード</span></div>
-      <div class="hd-stat"><span class="hd-stat-n">${formatRunTime(elapsed)}</span><span class="hd-stat-l">タイム</span></div>
-      <div class="hd-stat"><span class="hd-stat-n">${fast}</span><span class="hd-stat-l">FAST!</span></div>
+      <div class="hd-stat"><span class="hd-stat-n">${n}</span><span class="hd-stat-l">Cleared Cards</span></div>
+      <div class="hd-stat"><span class="hd-stat-n">${mean}</span><span class="hd-stat-l">Mean Spoken Speed</span></div>
+      <div class="hd-stat"><span class="hd-stat-n">${under}</span><span class="hd-stat-l">Under-8s Rate</span></div>
     </div>
     ${doneHeatmapHtml()}
-    <button type="button" class="hd-btn hd-wide" data-hd-back-today>Back to Today</button>
+    <button type="button" class="hd-btn hd-wide" data-hd-back-today style="min-height:50px">Back to Today</button>
+    <button type="button" class="hd-btn" data-hd-overtime="1" style="min-height:50px;width:100%">Extra 5-Card Overtime</button>
   </div>`;
 }
 
 function tickRing() {
   if (!session) return;
   const card = currentCard();
-  if (!card || card.itemType !== "spoken_8s" || session.ui.revealed) return;
-  session.ui.elapsedMs = performance.now() - session.ui.startedAt;
+  if (!card || (card.itemType !== "spoken_8s" && card.itemType !== "furigana") || session.ui.revealed) return;
+  session.ui.elapsedMs = SpokenTimer.elapsedMs();
   if (session.ui.elapsedMs >= SPOKEN_LIMIT_MS) session.ui.easyDisabled = true;
-  const timeEl = mountEl && mountEl.querySelector(".hd-ring-time");
-  const fg = mountEl && mountEl.querySelector(".hd-ring-fg");
-  const svg = mountEl && mountEl.querySelector(".hd-ring");
-  const remaining = Math.max(0, (SPOKEN_LIMIT_MS - session.ui.elapsedMs) / 1000);
-  if (timeEl) timeEl.textContent = remaining.toFixed(1);
-  const pct = Math.max(0, remaining / 8);
-  if (fg) {
-    const circ = 2 * Math.PI * 42;
-    fg.setAttribute("stroke-dashoffset", (circ * (1 - pct)).toFixed(2));
-    fg.setAttribute("stroke", ringStrokeColor(pct, false));
-  }
-  if (svg && session.ui.easyDisabled) svg.classList.add("hd-late");
   if (!session.ui.revealed) ringRaf = raf(tickRing);
 }
 
@@ -1016,13 +1088,15 @@ function paint() {
   const el = ensureMount();
   if (!session) {
     el.innerHTML = "";
+    syncAppState();
     return;
   }
   if (ringRaf) caf(ringRaf);
   ringRaf = 0;
   if (session.done) {
-    el.innerHTML = `<article class="hd-card" data-hd-type="done">${paintDone()}</article>`;
+    el.innerHTML = `<article class="hd-card mnn-tc-card" data-hd-type="done">${paintDone()}</article>`;
     wire();
+    syncAppState();
     return;
   }
   const card = currentCard();
@@ -1030,12 +1104,40 @@ function paint() {
   if (card.itemType === "cloze") body = paintCloze(card, session.ui);
   else if (card.itemType === "star_scramble") body = paintStar(card, session.ui);
   else if (card.itemType === "spoken_8s") body = paintSpoken(card, session.ui);
+  else if (card.itemType === "furigana") body = paintFurigana(card, session.ui);
   else if (card.itemType === "verb_sprint") body = paintSprint(card, session.ui);
   else body = `<p>Unknown itemType ${esc(card.itemType)}</p>`;
-  el.innerHTML = `<article class="hd-card" data-hd-type="${esc(card.itemType)}">${body}</article>`;
+  const dtype = drillTypeOf(card);
+  const revealedCls = session.ui && (session.ui.revealed || session.ui.locked) ? " is-revealed" : "";
+  el.innerHTML = `<article class="hd-card mnn-tc-card is-entering${revealedCls}" data-hd-type="${esc(card.itemType)}" data-drill-type="${esc(dtype)}">${body}</article>`;
   wire();
-  if (card.itemType === "spoken_8s" && !session.ui.revealed) tickRing();
+  syncAppState();
+  const count = $("hud-run-count");
+  const fill = $("hud-run-bar-fill");
+  const prog = $("hud-run-progress");
+  if (prog) { prog.hidden = false; prog.removeAttribute("hidden"); }
+  if (count) {
+    const i = String(session.index + 1).padStart(2, "0");
+    const t = String(session.cards.length).padStart(2, "0");
+    count.textContent = `${i} / ${t}`;
+  }
+  if (fill) {
+    const pct = session.cards.length ? ((session.index) / session.cards.length) * 100 : 0;
+    fill.style.width = pct + "%";
+  }
+  if ((card.itemType === "spoken_8s" || card.itemType === "furigana") && !session.ui.revealed) {
+    SpokenTimer.start();
+    tickRing();
+  }
   if (card.itemType === "verb_sprint" && !session.ui.sprintOver) tickSprint();
+  requestAnimationFrame(() => {
+    const kind = session && session.runKind;
+    if (kind === "shield_run" && session.index === 0 && !session.ui.revealed) {
+      TutorialEngine.maybeTrigger("tut_drill_shield");
+    } else {
+      TutorialEngine.maybeTrigger("tut_drill_" + dtype);
+    }
+  });
 }
 
 function wire() {
@@ -1066,13 +1168,38 @@ function wire() {
       rateCard(+btn.getAttribute("data-hd-rate"));
     });
   });
-  mountEl.querySelectorAll("ruby.hd-ruby").forEach(ruby => {
-    ruby.addEventListener("click", () => peekFurigana());
+  mountEl.querySelectorAll("ruby.hd-ruby, ruby.smart-ruby").forEach(ruby => {
+    ruby.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ruby.classList.toggle("is-unblurred");
+    });
+  });
+  const furiBtn = mountEl.querySelector("[data-hd-furi], #run-btn-furigana");
+  if (furiBtn) furiBtn.addEventListener("click", () => { unlockAudio(); peekFurigana(); });
+  const resetBtn = mountEl.querySelector("[data-hd-reset], #run-btn-reset");
+  if (resetBtn) resetBtn.addEventListener("click", () => {
+    unlockAudio();
+    const card = currentCard();
+    if (card && card.itemType === "star_scramble" && session.ui && !session.ui.checked) {
+      const last = session.ui.placed.lastIndexOf(session.ui.placed.filter(p => p != null).pop());
+      const idx = session.ui.placed.reduce((acc, v, i) => (v != null ? i : acc), -1);
+      if (idx >= 0) {
+        session.ui.placed[idx] = null;
+        paint();
+        return;
+      }
+    }
+    replayAudio();
   });
   const muteBtn = mountEl.querySelector("[data-hd-mute]");
   if (muteBtn) muteBtn.addEventListener("click", () => toggleDrillMute());
   const back = mountEl.querySelector("[data-hd-back-today]");
   if (back) back.addEventListener("click", () => goBackToToday());
+  const ot = mountEl.querySelector("[data-hd-overtime]");
+  if (ot) ot.addEventListener("click", () => {
+    if (typeof window.goto === "function") window.goto("#/run");
+    else location.hash = "#/run";
+  });
 }
 
 function toggleDrillMute() {

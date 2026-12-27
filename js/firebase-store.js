@@ -38,6 +38,19 @@ export const DEFAULT_HABIT_CONFIG = Object.freeze({
   anchorLesson: 43,
   anchorStartDate: "",
   sprintOffsetDays: 0,
+  sprintLessons: Object.freeze([]),
+  scheduleAnchor: Object.freeze({
+    anchorLesson: 43,
+    anchorStartDate: "",
+    sprintLessons: Object.freeze([]),
+    updatedAt: 0
+  }),
+  tutorialState: Object.freeze({
+    version: 1,
+    mutedAll: false,
+    seen: Object.freeze({}),
+    updatedAt: 0
+  }),
   cycleDay: 1,
   frozenLesson: null,
   frozenCycleDay: null

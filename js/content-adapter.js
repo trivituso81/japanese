@@ -2191,6 +2191,45 @@ export function toDrillCard(item) {
   return item;
 }
 
+/** Katakana no-orphan wrap for #/mastery Japanese examples (Bugfix #4). */
+export function formatJapaneseNoOrphan(text = "") {
+  return String(text).replace(
+    /([\u30A0-\u30FFー・]+(?:です|ます|さん|ちゃん|くん|じん)?)/g,
+    '<span class="jp-nowrap">$1</span>'
+  );
+}
+
+export function toFuriganaCard(item) {
+  if (!item) return null;
+  const jp = item.answerJp || item.sentence || item.targetJp || "";
+  if (!jp || !/\{[^}]+\}/.test(String(jp))) return null;
+  const lessonId = Number(item.lessonId);
+  if (!Number.isFinite(lessonId) || lessonId < 1 || lessonId > 42) return null;
+  return {
+    ...item,
+    itemType: "furigana",
+    drillType: "furigana",
+    sentence: jp,
+    meaningEn: item.promptEn || item.english || item.gloss || item.meaningEn || "",
+    answerJp: jp,
+    id: item.id || item.cardId,
+    cardId: item.cardId || item.id
+  };
+}
+
+/** Highest-priority L1–42 ruby sentence for Smart Furigana cold-start. */
+export function findFuriganaSeed(currentLesson) {
+  const cap = Math.min(Math.max(1, Number(currentLesson) || FOCUS_LESSON), 42);
+  for (let n = cap; n >= 1; n--) {
+    const pools = [].concat(listSpoken(n) || [], listCloze(n) || []);
+    for (const it of pools) {
+      const card = toFuriganaCard(it);
+      if (card) return card;
+    }
+  }
+  return null;
+}
+
 export function listDrillQueue(filter) {
   const types = new Set([
     ITEM_TYPES.cloze,
@@ -2299,6 +2338,9 @@ export const api = {
   toFsrsSeed,
   listFsrsSeeds,
   toDrillCard,
+  toFuriganaCard,
+  findFuriganaSeed,
+  formatJapaneseNoOrphan,
   listDrillQueue,
   getCoverage
 };

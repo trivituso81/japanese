@@ -1,13 +1,11 @@
 /**
- * Single-anchor 14-day Nao-san schedule.
+ * Single-anchor 14-day Nao-san schedule (Master Spec §4.2).
  * Pure date math — no DOM, no Firebase.
  *
- * elapsed = daysBetween(anchorStartDate, today) - sprintOffsetDays
- * future start → lock lesson, countdown, preview Day 1
- * else currentLesson = clamp(anchor + floor(elapsed/14), 1, 50)
- *      cycleDay = (elapsed % 14) + 1
- * Phases: 1–6 P1, 7 P2, 8–13 P3, 14 P4
- * Consolidation: +14 sprintOffsetDays and freeze currentLesson
+ * Projections: each lesson is 14 days, or 28 if in sprintLessons.
+ * HUD phases (cycleDay): 1–3 P1 Input, 4–6 P2 Core FSRS, 7–10 P3 Session 1,
+ * 11–14 P4 Output. FSRS cyclePhase ids stay 1–6 / 7 / 8–13 / 14.
+ * Default missing anchorLesson → 43.
  */
 export const CYCLE_DAYS = 14;
 export const MIN_LESSON = 1;
@@ -145,16 +143,57 @@ export function resolvePhase(cycleDay) {
   return phaseDefFromDay(cycleDay);
 }
 
+const MS_PER_DAY = 86400000;
+
+export function parseLocalNoon(ymd) {
+  const [y, m, d] = String(ymd || "").split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+}
+
+export function formatLocalYMD(date) {
+  return localDateKey(date instanceof Date ? date : new Date(date));
+}
+
+export function addDaysYMD(ymd, days) {
+  return addDaysKey(ymd, days);
+}
+
+/** HUD titles from Master Spec §4.2 (distinct from FSRS Nao-san PHASE_DEFS). */
+export function specHudPhase(cycleDay) {
+  const d = clampCycleDay(cycleDay);
+  if (d <= 3) return { phase: 1, phaseTitle: "Input & Shadowing" };
+  if (d <= 6) return { phase: 2, phaseTitle: "Core FSRS Drill" };
+  if (d <= 10) return { phase: 3, phaseTitle: "Session 1 Live & Bridge" };
+  return { phase: 4, phaseTitle: "Output Sprint & Session 2 Live" };
+}
+
+function normalizeSprintLessons(input = {}) {
+  const raw = input.sprintLessons;
+  const fromArr = Array.isArray(raw)
+    ? raw.map(Number).filter((n) => Number.isFinite(n) && n >= MIN_LESSON && n <= MAX_LESSON)
+    : [];
+  const set = new Set(fromArr);
+  const offset = Math.max(0, Math.round(Number(input.sprintOffsetDays) || 0));
+  if (!set.size && (offset >= CYCLE_DAYS || input.consolidationMode)) {
+    const lesson = clampLesson(input.currentLesson || input.frozenLesson || input.anchorLesson || DEFAULT_ANCHOR_LESSON);
+    set.add(lesson);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
 export function persistFields(input = {}) {
   const today = localDateKey();
   const rawLesson = Number(input.anchorLesson);
   const anchorLesson = Number.isFinite(rawLesson) && rawLesson >= MIN_LESSON
     ? clampLesson(rawLesson)
     : DEFAULT_ANCHOR_LESSON;
+  const sprintLessons = normalizeSprintLessons({ ...input, anchorLesson });
   return {
     anchorLesson,
     anchorStartDate: normalizeDateKey(input.anchorStartDate) || today,
-    sprintOffsetDays: Math.max(0, Math.round(Number(input.sprintOffsetDays) || 0))
+    sprintLessons,
+    sprintOffsetDays: sprintLessons.length ? CYCLE_DAYS : Math.max(0, Math.round(Number(input.sprintOffsetDays) || 0)),
+    updatedAt: Number(input.updatedAt) || Date.now()
   };
 }
 
@@ -177,7 +216,12 @@ export function parseScheduleAnchor(raw) {
   return persistFields({
     anchorLesson: src.anchorLesson,
     anchorStartDate: src.anchorStartDate,
-    sprintOffsetDays: src.sprintOffsetDays
+    sprintOffsetDays: src.sprintOffsetDays,
+    sprintLessons: src.sprintLessons,
+    currentLesson: src.currentLesson,
+    consolidationMode: src.consolidationMode,
+    frozenLesson: src.frozenLesson,
+    updatedAt: src.updatedAt
   });
 }
 
@@ -208,11 +252,15 @@ export function normalizeScheduleInput(stored = {}, todayKey) {
       anchorStartDate = addDaysKey(today, 1 - cycleDay - lessonGap);
     }
   }
-  const sprintOffsetDays = Math.max(0, Math.round(Number(stored.sprintOffsetDays) || 0));
+  const sprintLessons = normalizeSprintLessons({ ...stored, anchorLesson, currentLesson: current });
+  const sprintOffsetDays = sprintLessons.length
+    ? CYCLE_DAYS
+    : Math.max(0, Math.round(Number(stored.sprintOffsetDays) || 0));
   return {
     ...stored,
     anchorLesson,
     anchorStartDate,
+    sprintLessons,
     sprintOffsetDays,
     frozenLesson: stored.frozenLesson == null ? null : clampLesson(stored.frozenLesson),
     frozenCycleDay: stored.frozenCycleDay == null ? null : clampCycleDay(stored.frozenCycleDay)
@@ -247,11 +295,39 @@ export function nextNaoSanDate(snap) {
   return addDaysKey(start, CYCLE_DAYS + 6);
 }
 
+function buildProjections(anchorLesson, anchorStartDate, sprintSet) {
+  const projections = {};
+  let cursorYMD = anchorStartDate;
+  for (let lesson = anchorLesson; lesson <= MAX_LESSON; lesson++) {
+    const hasSprint = sprintSet.has(lesson);
+    const durationDays = hasSprint ? 28 : 14;
+    const startYMD = cursorYMD;
+    const endYMD = addDaysYMD(startYMD, durationDays - 1);
+    projections[lesson] = {
+      lesson,
+      hasSprint,
+      durationDays,
+      startYMD,
+      endYMD,
+      session1YMD: addDaysYMD(startYMD, hasSprint ? 20 : 6),
+      session2YMD: addDaysYMD(startYMD, hasSprint ? 27 : 13)
+    };
+    cursorYMD = addDaysYMD(startYMD, durationDays);
+  }
+  return projections;
+}
+
+function todayKeyFrom(todayDateOrKey) {
+  if (todayDateOrKey instanceof Date) return localDateKey(todayDateOrKey);
+  return normalizeDateKey(todayDateOrKey) || localDateKey();
+}
+
 /**
  * Schedule snapshot for HUD / Nao-san. Missing anchorLesson → 43 so
  * fresh and guest sessions stay on Lesson 43 until Schedule Settings.
+ * Uses spec projection math (14d / 28d sprintLessons).
  */
-export function computeScheduleState(input = {}, todayKey) {
+export function computeScheduleState(input = {}, todayDate = new Date()) {
   const src = input && typeof input === "object" ? { ...input } : {};
   const rawAnchor = Number(src.anchorLesson);
   if (!Number.isFinite(rawAnchor) || rawAnchor < MIN_LESSON) {
@@ -260,67 +336,104 @@ export function computeScheduleState(input = {}, todayKey) {
   if (src.currentLesson == null || src.currentLesson === "") {
     src.currentLesson = DEFAULT_ANCHOR_LESSON;
   }
-  return resolveSchedule(src, todayKey);
+  return resolveSchedule(src, todayDate);
 }
 
-export function resolveSchedule(input = {}, todayKey) {
-  const today = normalizeDateKey(todayKey) || localDateKey();
+export function resolveSchedule(input = {}, todayDate = new Date()) {
+  const today = todayKeyFrom(todayDate);
   const base = normalizeScheduleInput(input, today);
-  const { anchorLesson, anchorStartDate, sprintOffsetDays } = persistFields(base);
+  const persist = persistFields(base);
+  const { anchorLesson, anchorStartDate } = persist;
+  const sprintSet = new Set((persist.sprintLessons || []).map(Number).filter((n) => n >= anchorLesson));
+  const projections = buildProjections(anchorLesson, anchorStartDate, sprintSet);
   const rawElapsed = daysBetween(anchorStartDate, today);
-  const elapsed = rawElapsed - sprintOffsetDays;
   const futureStart = rawElapsed < 0;
-  const consolidationMode = !!base.consolidationMode;
 
-  let currentLesson;
-  let cycleDay;
-  let locked = false;
-  let countdownDays = 0;
-  let previewDay1 = false;
+  let status = "active";
+  let currentLesson = anchorLesson;
+  let cycleDay = 1;
+  let isConsolidationSprint = false;
+  let inSecondHalfSprint = false;
+  let session1YMD = addDaysYMD(anchorStartDate, 6);
+  let session2YMD = addDaysYMD(anchorStartDate, 13);
+  let cycleBlockStart = anchorStartDate;
+  let offsetInLesson = 0;
 
   if (futureStart) {
-    locked = true;
-    previewDay1 = true;
-    countdownDays = -rawElapsed;
+    status = "pre_start";
     currentLesson = anchorLesson;
     cycleDay = 1;
-  } else if (consolidationMode) {
-    locked = true;
-    const fallbackLesson = derivedLesson(anchorLesson, Math.max(0, elapsed + CYCLE_DAYS));
-    currentLesson = clampLesson(base.frozenLesson ?? fallbackLesson);
-    cycleDay = clampCycleDay(base.frozenCycleDay ?? derivedCycleDay(Math.max(0, elapsed + CYCLE_DAYS)));
+    session1YMD = addDaysYMD(anchorStartDate, 6);
+    session2YMD = addDaysYMD(anchorStartDate, 13);
   } else {
-    const e = Math.max(0, elapsed);
-    currentLesson = derivedLesson(anchorLesson, e);
-    cycleDay = derivedCycleDay(e);
+    let found = false;
+    for (let lesson = anchorLesson; lesson <= MAX_LESSON; lesson++) {
+      const win = projections[lesson];
+      offsetInLesson = Math.round(
+        (parseLocalNoon(today) - parseLocalNoon(win.startYMD)) / MS_PER_DAY
+      );
+      if (offsetInLesson >= 0 && offsetInLesson < win.durationDays) {
+        inSecondHalfSprint = win.hasSprint && offsetInLesson >= 14;
+        cycleDay = (offsetInLesson % 14) + 1;
+        cycleBlockStart = inSecondHalfSprint ? addDaysYMD(win.startYMD, 14) : win.startYMD;
+        currentLesson = lesson;
+        isConsolidationSprint = inSecondHalfSprint || win.hasSprint;
+        status = inSecondHalfSprint ? "consolidation_sprint" : "active";
+        session1YMD = addDaysYMD(cycleBlockStart, 6);
+        session2YMD = addDaysYMD(cycleBlockStart, 13);
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      const l50 = projections[MAX_LESSON];
+      const daysPastL50Start = Math.round(
+        (parseLocalNoon(today) - parseLocalNoon(l50.startYMD)) / MS_PER_DAY
+      );
+      const loopIndex = Math.floor(daysPastL50Start / 14);
+      cycleDay = (daysPastL50Start % 14) + 1;
+      cycleBlockStart = addDaysYMD(l50.startYMD, loopIndex * 14);
+      currentLesson = MAX_LESSON;
+      status = "completed_maintenance";
+      session1YMD = addDaysYMD(cycleBlockStart, 6);
+      session2YMD = addDaysYMD(cycleBlockStart, 13);
+      offsetInLesson = daysPastL50Start;
+    }
   }
 
-  const cyclePhase = phaseFromDay(cycleDay);
-  const phase = phaseDefFromDay(cycleDay);
-  const cycleStartDate = addDaysKey(
-    anchorStartDate,
-    sprintOffsetDays + (currentLesson - anchorLesson) * CYCLE_DAYS
-  );
+  const hud = specHudPhase(cycleDay);
+  const fsrsPhase = phaseDefFromDay(cycleDay);
+  const consolidationMode = isConsolidationSprint || !!base.consolidationMode;
+  const cycleStartDate = cycleBlockStart;
   const phaseRanges = phaseRangesForCycle(cycleStartDate);
   const snapshot = {
     today,
+    status,
+    daysUntilStart: futureStart ? Math.abs(rawElapsed) : 0,
+    isConsolidationSprint,
+    phase: hud.phase,
+    phaseTitle: hud.phaseTitle,
+    session1YMD,
+    session2YMD,
+    projections,
+    sprintLessons: persist.sprintLessons,
     anchorLesson,
     anchorStartDate,
-    sprintOffsetDays,
-    elapsed,
+    sprintOffsetDays: persist.sprintOffsetDays,
+    elapsed: futureStart ? rawElapsed : offsetInLesson,
     rawElapsed,
     futureStart,
-    locked,
-    countdownDays,
-    previewDay1,
+    locked: futureStart || isConsolidationSprint,
+    countdownDays: futureStart ? Math.abs(rawElapsed) : 0,
+    previewDay1: futureStart,
     consolidationMode,
     frozenLesson: consolidationMode ? currentLesson : null,
     frozenCycleDay: consolidationMode ? cycleDay : null,
     currentLesson,
     cycleDay,
-    cyclePhase,
-    phaseCode: phase.code,
-    phaseLabel: phase.label,
+    cyclePhase: fsrsPhase.id,
+    phaseCode: fsrsPhase.code,
+    phaseLabel: fsrsPhase.label,
     cycleStartDate,
     cycleEndDate: addDaysKey(cycleStartDate, CYCLE_DAYS - 1),
     phaseRanges,
@@ -338,8 +451,19 @@ export function formatHeaderLine(snap) {
     const unit = n === 1 ? "day" : "days";
     return `L${snap.currentLesson} · in ${n} ${unit} · Nao-san ${nao}`;
   }
-  const sprint = snap.consolidationMode ? " · sprint" : "";
+  const sprint = snap.consolidationMode || snap.isConsolidationSprint ? " · sprint" : "";
   return `L${snap.currentLesson} · Day ${snap.cycleDay}/14 · Nao-san ${nao}${sprint}`;
+}
+
+/** Spec HUD pill: `L43 · DAY 4/14 · P2` */
+export function formatHudLine(snap) {
+  const phase = snap.phase || specHudPhase(snap.cycleDay).phase;
+  if (snap.futureStart) {
+    const n = snap.countdownDays;
+    const unit = n === 1 ? "day" : "days";
+    return `L${snap.currentLesson} · in ${n} ${unit} · P${phase}`;
+  }
+  return `L${snap.currentLesson} · DAY ${snap.cycleDay}/14 · P${phase}`;
 }
 
 export function lessonRoadmap(input = {}, todayKey, fromLesson, toLesson = MAX_LESSON) {
@@ -350,19 +474,27 @@ export function lessonRoadmap(input = {}, todayKey, fromLesson, toLesson = MAX_L
   const hi = Math.max(from, to);
   const rows = [];
   for (let L = lo; L <= hi; L++) {
-    const start = addDaysKey(
+    const win = snap.projections && snap.projections[L];
+    const start = win ? win.startYMD : addDaysKey(
       snap.anchorStartDate,
-      snap.sprintOffsetDays + (L - snap.anchorLesson) * CYCLE_DAYS
+      (L - snap.anchorLesson) * CYCLE_DAYS
     );
-    const end = addDaysKey(start, CYCLE_DAYS - 1);
+    const end = win ? win.endYMD : addDaysKey(start, CYCLE_DAYS - 1);
+    const session1Date = win ? win.session1YMD : addDaysKey(start, 6);
+    const session2Date = win ? win.session2YMD : addDaysKey(start, 13);
+    const cycleStart = (win && win.hasSprint && L === snap.currentLesson && snap.cycleDay)
+      ? snap.cycleStartDate
+      : start;
     rows.push({
       lessonId: L,
       startDate: start,
       endDate: end,
-      session1Date: addDaysKey(start, 6),
-      session2Date: addDaysKey(start, 13),
+      session1Date,
+      session2Date,
       rangeLabel: formatRange(start, end),
-      phases: phaseRangesForCycle(start),
+      phases: phaseRangesForCycle(cycleStart),
+      hasSprint: !!(win && win.hasSprint),
+      durationDays: win ? win.durationDays : CYCLE_DAYS,
       current: L === snap.currentLesson,
       past: !snap.futureStart && L < snap.currentLesson,
       future: snap.futureStart || L > snap.currentLesson
@@ -376,6 +508,13 @@ export function configPatchFromSnapshot(snap) {
     anchorLesson: snap.anchorLesson,
     anchorStartDate: snap.anchorStartDate,
     sprintOffsetDays: snap.sprintOffsetDays,
+    sprintLessons: snap.sprintLessons || [],
+    scheduleAnchor: {
+      anchorLesson: snap.anchorLesson,
+      anchorStartDate: snap.anchorStartDate,
+      sprintLessons: snap.sprintLessons || [],
+      updatedAt: Date.now()
+    },
     currentLesson: snap.currentLesson,
     cycleDay: snap.cycleDay,
     cyclePhase: snap.cyclePhase,
