@@ -7,12 +7,16 @@ import {
   daysBetween,
   addDaysKey,
   resolveSchedule,
+  computeScheduleState,
   lessonRoadmap,
   formatHeaderLine,
   persistFields,
+  parseScheduleAnchor,
   phaseFromDay,
+  resolvePhase,
   CYCLE_PHASES,
-  DEFAULT_ANCHOR_LESSON
+  DEFAULT_ANCHOR_LESSON,
+  SCHEDULE_ANCHOR_KEY
 } from "./schedule-engine.js";
 
 let failed = 0;
@@ -122,6 +126,26 @@ eq("roadmap L44 starts after L43", road[1].startDate, "2027-01-09");
 eq("roadmap current L43", road[0].current, true);
 
 eq("default anchor", DEFAULT_ANCHOR_LESSON, 43);
+eq("anchor storage key", SCHEDULE_ANCHOR_KEY, "jp_schedule_anchor_v1");
+
+const fresh = computeScheduleState({}, "2026-12-26");
+eq("computeScheduleState empty → L43", [fresh.anchorLesson, fresh.currentLesson], [43, 43]);
+eq("computeScheduleState not L1", fresh.anchorLesson !== 1, true);
+eq("computeScheduleState not L14", fresh.anchorLesson !== 14, true);
+
+const missingAnchor = computeScheduleState({ currentLesson: 43, cycleDay: 4 }, "2026-12-26");
+eq("missing anchorLesson → 43", missingAnchor.anchorLesson, 43);
+
+const parsedEmpty = parseScheduleAnchor(null);
+eq("jp_schedule_anchor_v1 missing → 43", parsedEmpty.anchorLesson, 43);
+eq("jp_schedule_anchor_v1 keeps 20", parseScheduleAnchor({ anchorLesson: 20 }).anchorLesson, 20);
+
+eq("resolvePhase d1", resolvePhase(1).label, "Phase 1 · Mechanics Prep");
+eq("resolvePhase d6", resolvePhase(6).label, "Phase 1 · Mechanics Prep");
+eq("resolvePhase d7", resolvePhase(7).label, "Phase 2 · Session 1 Live");
+eq("resolvePhase d8", resolvePhase(8).label, "Phase 3 · Synthesis & Traps");
+eq("resolvePhase d13", resolvePhase(13).label, "Phase 3 · Synthesis & Traps");
+eq("resolvePhase d14", resolvePhase(14).label, "Phase 4 · Session 2 Live");
 
 if (failed) {
   console.error(`\n${failed} failed`);

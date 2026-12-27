@@ -137,9 +137,26 @@ export function spokenGuardrail(elapsedMs) {
   const late = ms >= SPOKEN_LIMIT_MS;
   return {
     elapsedMs: ms,
+    spokenLatencyMs: ms,
     late,
     easyDisabled: late,
-    recommend: late ? "hard" : null
+    recommend: late ? "hard" : null,
+    allGradesEnabled: !late,
+    ringToken: late ? "overtime" : "jade"
+  };
+}
+
+/** Freeze color + FSRS buttons when revealCurrentCard() stops the 8s ring. */
+export function freezeRingOnReveal(spokenLatencyMs) {
+  const guard = spokenGuardrail(spokenLatencyMs);
+  return {
+    ...guard,
+    ringClass: guard.late ? "hd-late" : "hd-fast",
+    ringColor: guard.late
+      ? "var(--washi-gold, var(--washi-crimson, #dc143c))"
+      : "var(--accent-jade, var(--washi-jade, #10b981))",
+    easyEnabled: !guard.late,
+    recommendHard: !!guard.late
   };
 }
 
@@ -186,8 +203,8 @@ function injectCss() {
 #habit-drill .hd-ring { width: 132px; height: 132px; transform: rotate(-90deg); }
 #habit-drill .hd-ring-bg { fill: none; stroke: var(--washi-track, rgba(42,24,16,.14)); stroke-width: 8; }
 #habit-drill .hd-ring-fg { fill: none; stroke: var(--washi-cyan, #06b6d4); stroke-width: 8; stroke-linecap: round; }
-#habit-drill .hd-ring.hd-late .hd-ring-fg { stroke: var(--washi-crimson, #dc143c); }
-#habit-drill .hd-ring.hd-fast .hd-ring-fg { stroke: var(--washi-jade, #10b981); }
+#habit-drill .hd-ring.hd-late .hd-ring-fg { stroke: var(--washi-gold, var(--washi-crimson, #dc143c)); }
+#habit-drill .hd-ring.hd-fast .hd-ring-fg { stroke: var(--accent-jade, var(--washi-jade, #10b981)); }
 #habit-drill .hd-ring-time { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; pointer-events: none; color: var(--washi-numeral, var(--washi-ink, #1c1917)); font-family: var(--washi-ui, Outfit, sans-serif); }
 #habit-drill .hd-fast-tag { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%) skewX(-12deg); font-family: var(--washi-ui, Outfit, sans-serif); font-size: 12px; font-weight: 800; letter-spacing: .12em; color: var(--washi-card-solid, #fff); background: var(--washi-jade, #10b981); padding: 3px 10px; border-radius: 3px; }
 #habit-drill .hd-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
@@ -619,12 +636,13 @@ export function revealSpoken() {
   const card = currentCard();
   if (!card || card.itemType !== "spoken_8s" || session.ui.revealed) return null;
   const elapsed = performance.now() - session.ui.startedAt;
-  const guard = spokenGuardrail(elapsed);
+  const frozen = freezeRingOnReveal(elapsed);
   session.ui.revealed = true;
-  session.ui.elapsedMs = guard.elapsedMs;
-  session.ui.frozenMs = guard.elapsedMs;
-  session.ui.easyDisabled = guard.easyDisabled;
-  session.ui.recommend = guard.recommend;
+  session.ui.elapsedMs = frozen.elapsedMs;
+  session.ui.frozenMs = frozen.elapsedMs;
+  session.ui.spokenLatencyMs = frozen.spokenLatencyMs;
+  session.ui.easyDisabled = frozen.easyDisabled;
+  session.ui.recommend = frozen.recommend;
   session.ui.awaitingGrade = true;
   card._revealed = true;
   if (ringRaf) caf(ringRaf);
@@ -632,7 +650,11 @@ export function revealSpoken() {
   playChime("reveal");
   speakJa(card.tts || speakableFromFuri(card.answerJp || ""));
   paint();
-  return guard;
+  return frozen;
+}
+
+export function revealCurrentCard() {
+  return revealSpoken();
 }
 
 function selectSprint(choiceIndex) {
@@ -795,8 +817,9 @@ function cardNoun(n) {
   return Number(n) === 1 ? "card" : "cards";
 }
 
-function ringStrokeColor(remaining01, frozenFast) {
-  if (frozenFast) return "var(--washi-jade, #10b981)";
+function ringStrokeColor(remaining01, frozenFast, frozenLate) {
+  if (frozenFast) return "var(--accent-jade, var(--washi-jade, #10b981))";
+  if (frozenLate) return "var(--washi-gold, var(--washi-crimson, #dc143c))";
   const t = Math.max(0, Math.min(1, remaining01));
   const cyan = [6, 182, 212];
   const gold = [245, 197, 66];
@@ -815,8 +838,9 @@ function paintSpoken(card, ui) {
   const dash = circ * (1 - pct);
   const late = elapsed >= SPOKEN_LIMIT_MS;
   const frozenFast = !!(ui.revealed && !late);
+  const frozenLate = !!(ui.revealed && late);
   const ringCls = ui.revealed ? (late ? " hd-late" : " hd-fast") : (late ? " hd-late" : "");
-  const stroke = ringStrokeColor(pct, frozenFast);
+  const stroke = ringStrokeColor(pct, frozenFast, frozenLate);
   const answer = ui.revealed
     ? `<p class="hd-prompt jp" lang="ja">${renderSmartFurigana(card.answerJp, { hide: false })}</p>`
     : "";
@@ -1137,6 +1161,8 @@ const drillApi = {
   endSession,
   selectChoice,
   revealSpoken,
+  revealCurrentCard,
+  freezeRingOnReveal,
   rateCard,
   peekFurigana,
   replayAudio,

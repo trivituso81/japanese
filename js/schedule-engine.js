@@ -29,7 +29,7 @@ export const PHASE_DEFS = Object.freeze([
     id: CYCLE_PHASES.P1,
     dayStart: 1,
     dayEnd: 6,
-    label: "Mechanics Prep",
+    label: "Phase 1 · Mechanics Prep",
     short: "P1"
   },
   {
@@ -37,7 +37,7 @@ export const PHASE_DEFS = Object.freeze([
     id: CYCLE_PHASES.P2,
     dayStart: 7,
     dayEnd: 7,
-    label: "Session 1 Live",
+    label: "Phase 2 · Session 1 Live",
     short: "P2"
   },
   {
@@ -45,7 +45,7 @@ export const PHASE_DEFS = Object.freeze([
     id: CYCLE_PHASES.P3,
     dayStart: 8,
     dayEnd: 13,
-    label: "Synthesis & Traps",
+    label: "Phase 3 · Synthesis & Traps",
     short: "P3"
   },
   {
@@ -53,10 +53,13 @@ export const PHASE_DEFS = Object.freeze([
     id: CYCLE_PHASES.P4,
     dayStart: 14,
     dayEnd: 14,
-    label: "Session 2 Live",
+    label: "Phase 4 · Session 2 Live",
     short: "P4"
   }
 ]);
+
+/** Guest / local persist key for the single-anchor fields. Default lesson 43. */
+export const SCHEDULE_ANCHOR_KEY = "jp_schedule_anchor_v1";
 
 export function clamp(n, lo, hi) {
   const x = Number(n);
@@ -137,13 +140,45 @@ export function phaseDefFromDay(day) {
   return PHASE_DEFS.find(p => p.id === id) || PHASE_DEFS[0];
 }
 
+/** Exact Nao-san 4-phase names for a cycle day (1–14). */
+export function resolvePhase(cycleDay) {
+  return phaseDefFromDay(cycleDay);
+}
+
 export function persistFields(input = {}) {
   const today = localDateKey();
+  const rawLesson = Number(input.anchorLesson);
+  const anchorLesson = Number.isFinite(rawLesson) && rawLesson >= MIN_LESSON
+    ? clampLesson(rawLesson)
+    : DEFAULT_ANCHOR_LESSON;
   return {
-    anchorLesson: clampLesson(input.anchorLesson ?? DEFAULT_ANCHOR_LESSON),
+    anchorLesson,
     anchorStartDate: normalizeDateKey(input.anchorStartDate) || today,
     sprintOffsetDays: Math.max(0, Math.round(Number(input.sprintOffsetDays) || 0))
   };
+}
+
+/** Parse `jp_schedule_anchor_v1` JSON / number. Missing → Lesson 43. */
+export function parseScheduleAnchor(raw) {
+  if (raw == null || raw === "") {
+    return persistFields({ anchorLesson: DEFAULT_ANCHOR_LESSON });
+  }
+  let value = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch (e) {
+      const n = Number(raw);
+      value = Number.isFinite(n) ? { anchorLesson: n } : {};
+    }
+  }
+  if (typeof value === "number") value = { anchorLesson: value };
+  const src = value && typeof value === "object" ? value : {};
+  return persistFields({
+    anchorLesson: src.anchorLesson,
+    anchorStartDate: src.anchorStartDate,
+    sprintOffsetDays: src.sprintOffsetDays
+  });
 }
 
 /**
@@ -156,7 +191,8 @@ export function normalizeScheduleInput(stored = {}, todayKey) {
   const cycleDay = clampCycleDay(stored.cycleDay || 1);
   let anchorLesson = Number(stored.anchorLesson);
   if (!Number.isFinite(anchorLesson) || anchorLesson < MIN_LESSON) {
-    anchorLesson = current;
+    /* Fresh / guest / missing jp_schedule_anchor_v1 → Lesson 43, not 1 or 14. */
+    anchorLesson = DEFAULT_ANCHOR_LESSON;
   }
   anchorLesson = clampLesson(anchorLesson);
   let anchorStartDate = normalizeDateKey(stored.anchorStartDate);
@@ -209,6 +245,22 @@ export function nextNaoSanDate(snap) {
   if (day < 14) return addDaysKey(start, 13);
   if (snap.currentLesson >= MAX_LESSON) return addDaysKey(start, 13);
   return addDaysKey(start, CYCLE_DAYS + 6);
+}
+
+/**
+ * Schedule snapshot for HUD / Nao-san. Missing anchorLesson → 43 so
+ * fresh and guest sessions stay on Lesson 43 until Schedule Settings.
+ */
+export function computeScheduleState(input = {}, todayKey) {
+  const src = input && typeof input === "object" ? { ...input } : {};
+  const rawAnchor = Number(src.anchorLesson);
+  if (!Number.isFinite(rawAnchor) || rawAnchor < MIN_LESSON) {
+    src.anchorLesson = DEFAULT_ANCHOR_LESSON;
+  }
+  if (src.currentLesson == null || src.currentLesson === "") {
+    src.currentLesson = DEFAULT_ANCHOR_LESSON;
+  }
+  return resolveSchedule(src, todayKey);
 }
 
 export function resolveSchedule(input = {}, todayKey) {

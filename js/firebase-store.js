@@ -259,18 +259,22 @@ async function safeGet(ref) {
   }
 }
 
+function withHabitDefaults(stored) {
+  return { ...DEFAULT_HABIT_CONFIG, ...(stored && typeof stored === "object" ? stored : {}) };
+}
+
 export async function ensureHabitConfig() {
   const uid = getUid();
-  const cached = cacheGet("config", { ...DEFAULT_HABIT_CONFIG });
+  const cached = withHabitDefaults(cacheGet("config", null));
   if (!uid) return cached;
   const ref = col(uid, FIRESTORE_PATHS.collections.habitMeta);
   if (!ref) return cached;
   const existing = await safeGet(ref.doc("config"));
   if (existing && typeof existing.currentLesson === "number") {
     cacheSet("config", existing);
-    return existing;
+    return withHabitDefaults(existing);
   }
-  const fresh = { ...DEFAULT_HABIT_CONFIG, ...cached };
+  const fresh = withHabitDefaults(cached);
   const written = await safeSet(ref.doc("config"), fresh, true);
   if (written.ok) cacheSet("config", fresh);
   return fresh;
@@ -278,21 +282,21 @@ export async function ensureHabitConfig() {
 
 export async function getHabitConfig() {
   const uid = getUid();
-  const cached = cacheGet("config", { ...DEFAULT_HABIT_CONFIG });
+  const cached = withHabitDefaults(cacheGet("config", null));
   if (!uid) return cached;
   const ref = col(uid, FIRESTORE_PATHS.collections.habitMeta);
   if (!ref) return cached;
   const data = await safeGet(ref.doc("config"));
   if (data) {
     cacheSet("config", data);
-    return data;
+    return withHabitDefaults(data);
   }
   return cached;
 }
 
 export async function setHabitConfig(patch) {
   const uid = getUid();
-  const next = { ...(cacheGet("config", { ...DEFAULT_HABIT_CONFIG })), ...(patch || {}) };
+  const next = withHabitDefaults({ ...(cacheGet("config", null) || {}), ...(patch || {}) });
   cacheSet("config", next);
   if (!uid) return next;
   const ref = col(uid, FIRESTORE_PATHS.collections.habitMeta);

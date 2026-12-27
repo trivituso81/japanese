@@ -23,13 +23,16 @@ import {
 } from "./firebase-store.js";
 import { toRuby } from "./content-adapter.js";
 import {
-  resolveSchedule,
+  computeScheduleState,
   configPatchFromSnapshot,
   formatHeaderLine,
   lessonRoadmap,
   persistFields,
   formatShortDate,
-  addDaysKey
+  addDaysKey,
+  SCHEDULE_ANCHOR_KEY,
+  parseScheduleAnchor,
+  resolvePhase as resolvePhaseDef
 } from "./schedule-engine.js";
 
 /** Contract mounts — duplicated so this module never circular-imports app.js. */
@@ -42,7 +45,7 @@ const HABIT_MOUNT_IDS = Object.freeze({
   comboModal: "habit-combo-modal"
 });
 
-export const TUTOR_VERSION = "2.0.6";
+export const TUTOR_VERSION = "2.0.7";
 export const DEFAULT_CURRENT_LESSON = DEFAULT_HABIT_CONFIG.currentLesson; // 43
 export const COMBO_TARGET = 5;
 export const COMBO_SECONDS = 90;
@@ -84,21 +87,21 @@ const PHASE_META = {
   [CYCLE_PHASES.S1]: {
     dayStart: 7,
     dayEnd: 7,
-    label: "Session 1 · Live Mode",
+    label: "Phase 2 · Session 1 Live",
     short: "Session 1",
     hint: "10-minute cold-open: two Gap Radar lessons + this week's leeches."
   },
   [CYCLE_PHASES.P2]: {
     dayStart: 8,
     dayEnd: 13,
-    label: "Phase 2 · Synthesis & Traps",
+    label: "Phase 3 · Synthesis & Traps",
     short: "Synthesis",
     hint: "★ Star scrambles, contrastive cloze, End-of-Run Combo Prompt."
   },
   [CYCLE_PHASES.S2]: {
     dayStart: 14,
     dayEnd: 14,
-    label: "Session 2 · Live Mode",
+    label: "Phase 4 · Session 2 Live",
     short: "Session 2",
     hint: "5 Combo Sentences + spoken toggles + advance to the next lesson."
   }
@@ -273,6 +276,11 @@ export function phaseFromDay(day) {
   if (d === 7) return CYCLE_PHASES.S1;
   if (d <= 13) return CYCLE_PHASES.P2;
   return CYCLE_PHASES.S2;
+}
+
+/** Exact 4-phase names for a cycle day. Display via PHASE_META / PHASE_DEFS. */
+export function resolvePhase(cycleDay) {
+  return resolvePhaseDef(cycleDay);
 }
 
 export function cyclePacingHalf(phaseOrDay) {
@@ -616,10 +624,33 @@ function defaultCycleFields() {
   };
 }
 
+function readScheduleAnchorV1() {
+  try {
+    return parseScheduleAnchor(localStorage.getItem(SCHEDULE_ANCHOR_KEY));
+  } catch (e) {
+    return parseScheduleAnchor(null);
+  }
+}
+
+function writeScheduleAnchorV1(fields) {
+  try {
+    localStorage.setItem(SCHEDULE_ANCHOR_KEY, JSON.stringify(persistFields(fields)));
+  } catch (e) { /* private mode */ }
+}
+
 export async function loadCycleConfig() {
   const stored = await getHabitConfig();
-  const base = { ...defaultCycleFields(), ...(stored || {}) };
-  const snap = resolveSchedule(base);
+  const raw = cacheGet("config", null);
+  const localAnchor = readScheduleAnchorV1();
+  const rawAnchor = Number(raw && raw.anchorLesson);
+  const hasRawAnchor = Number.isFinite(rawAnchor) && rawAnchor >= 1;
+  const base = {
+    ...defaultCycleFields(),
+    ...localAnchor,
+    ...(stored || {}),
+    ...(hasRawAnchor ? {} : { anchorLesson: localAnchor.anchorLesson || DEFAULT_CURRENT_LESSON })
+  };
+  const snap = computeScheduleState(base);
   const patch = configPatchFromSnapshot(snap);
   const next = { ...base, ...patch, schedule: snap };
   const keys = [
@@ -630,6 +661,7 @@ export async function loadCycleConfig() {
   if (changed) {
     await setHabitConfig(patch);
   }
+  writeScheduleAnchorV1(snap);
   return next;
 }
 
@@ -672,6 +704,7 @@ export async function saveScheduleAnchor({ anchorLesson, anchorStartDate, sprint
     frozenLesson: null,
     frozenCycleDay: null
   });
+  writeScheduleAnchorV1(persist);
   const synced = await loadCycleConfig();
   emit("cycle-changed", {
     cycleDay: synced.cycleDay,
@@ -688,7 +721,7 @@ export async function toggleConsolidationSprint(force) {
   if (on === !!cfg.consolidationMode) {
     return cfg;
   }
-  const snap = resolveSchedule(cfg);
+  const snap = computeScheduleState(cfg);
   const patch = on
     ? {
       consolidationMode: true,
@@ -1246,7 +1279,7 @@ function comboListMarkup(cycle) {
       <h4>5 Combo Sentences</h4>
       <button type="button" class="mnn-tc-btn" data-action="copy-preply">Copy Preply Prep Note</button>
     </div>
-    ${rows || `<p class="mnn-tc-empty">None yet. Finish a Full Run in Phase 2 to capture one in 90 seconds.</p>`}
+    ${rows || `<p class="mnn-tc-empty">None yet. Finish a Full Run in Phase 3 · Synthesis & Traps to capture one in 90 seconds.</p>`}
   </div>`;
 }
 
@@ -1274,7 +1307,7 @@ function coldOpenMarkup(cfg, cycle, radar) {
 
 function sessionTwoMarkup(cfg) {
   if (cfg.cyclePhase !== CYCLE_PHASES.S2) return "";
-  const snap = cfg.schedule || resolveSchedule(cfg);
+  const snap = cfg.schedule || computeScheduleState(cfg);
   const next = Math.min(50, (Number(cfg.currentLesson) || DEFAULT_CURRENT_LESSON) + 1);
   const blocked = cfg.consolidationMode || Number(cfg.currentLesson) >= 50;
   const nextStart = blocked ? "" : addDaysKey(snap.cycleStartDate, CYCLE_DAYS);
@@ -1341,7 +1374,7 @@ function companionMarkup(cfg, mastery, cycle) {
 }
 
 function phaseSwitcherMarkup(cfg) {
-  const snap = cfg.schedule || resolveSchedule(cfg);
+  const snap = cfg.schedule || computeScheduleState(cfg);
   const ranges = snap.phaseRanges || [];
   return `<div class="mnn-tc-phases" role="tablist" aria-label="14-day cycle phase">
     ${ranges.map(it => {
@@ -1356,7 +1389,7 @@ function phaseSwitcherMarkup(cfg) {
 }
 
 function scheduleLinkMarkup(cfg) {
-  const snap = cfg.schedule || resolveSchedule(cfg);
+  const snap = cfg.schedule || computeScheduleState(cfg);
   const future = snap.futureStart
     ? `<p class="mnn-tc-hint">Starts in ${snap.countdownDays} day${snap.countdownDays === 1 ? "" : "s"}. Lesson locked at L${snap.currentLesson}; previewing Day 1.</p>`
     : "";
@@ -1369,7 +1402,7 @@ function scheduleLinkMarkup(cfg) {
 }
 
 function roadmapMarkup(cfg) {
-  const snap = cfg.schedule || resolveSchedule(cfg);
+  const snap = cfg.schedule || computeScheduleState(cfg);
   const from = snap.anchorLesson;
   const rows = lessonRoadmap(cfg, snap.today, from, 50);
   return `<section class="mnn-tc-roadmap" aria-label="Lesson date roadmap">
@@ -1621,7 +1654,7 @@ export async function paintCycleBar(root) {
   const el = root || document.querySelector("[data-habit-cycle-slot]");
   if (!el) return null;
   const cfg = await loadCycleConfig();
-  const snap = cfg.schedule || resolveSchedule(cfg);
+  const snap = cfg.schedule || computeScheduleState(cfg);
   const line = formatHeaderLine(snap);
   const status = document.getElementById("washi-schedule-status");
   if (el.matches("[data-habit-cycle-slot]")) {
@@ -1810,6 +1843,7 @@ export function getTutorApi() {
     saveScheduleAnchor,
     setCycleDay,
     phaseFromDay,
+    resolvePhase,
     cyclePacingHalf,
     toggleConsolidationSprint,
     advanceToNextLesson,

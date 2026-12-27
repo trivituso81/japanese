@@ -35,7 +35,7 @@ import { mountDrill, startSession } from "./drill-engine.js";
 import { setSoundEnabled, isSoundEnabled } from "./audio-feedback.js";
 import { initTutorCompanion, onFullRunComplete, loadCycleConfig, saveScheduleAnchor } from "./tutor-companion.js";
 import {
-  resolveSchedule,
+  computeScheduleState,
   persistFields,
   formatHeaderLine,
   lessonRoadmap,
@@ -43,7 +43,7 @@ import {
   localDateKey
 } from "./schedule-engine.js";
 
-const HABIT_VERSION = "2.0.6";
+const HABIT_VERSION = "2.0.7";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -552,7 +552,7 @@ html[data-washi-theme="ink"] .mnn-sched-acts .primary{color:#111317}
 }
 
 function scheduleRoadList(cfg) {
-  const snap = resolveSchedule(cfg);
+  const snap = computeScheduleState(cfg);
   const rows = lessonRoadmap(cfg, snap.today, snap.anchorLesson, 50);
   return rows.map(r => `<li class="${r.current ? "is-current" : ""}"><span>L${r.lessonId}</span><span>${r.rangeLabel}</span></li>`).join("");
 }
@@ -612,7 +612,7 @@ function ensureScheduleModal() {
       anchorStartDate: form.anchorStartDate.value,
       sprintOffsetDays: 0
     };
-    const snap = resolveSchedule(cfg);
+    const snap = computeScheduleState(cfg);
     const node = el.querySelector("[data-sched-preview]");
     if (node) node.textContent = formatHeaderLine(snap);
     const road = el.querySelector("[data-sched-road]");
@@ -627,7 +627,7 @@ export async function openScheduleSettings() {
   const el = ensureScheduleModal();
   let cfg = {};
   try { cfg = await loadCycleConfig(); } catch (e) { cfg = cacheGet("config", DEFAULT_HABIT_CONFIG) || {}; }
-  const snap = resolveSchedule(cfg);
+  const snap = computeScheduleState(cfg);
   const form = el.querySelector("#washi-schedule-form");
   form.anchorLesson.value = snap.anchorLesson;
   form.anchorStartDate.value = snap.anchorStartDate || localDateKey();
@@ -653,7 +653,7 @@ export function closeScheduleSettings() {
 async function paintHeaderSchedule() {
   let cfg = cacheGet("config", DEFAULT_HABIT_CONFIG) || DEFAULT_HABIT_CONFIG;
   try { cfg = await loadCycleConfig(); } catch (e) {}
-  const snap = resolveSchedule(cfg);
+  const snap = computeScheduleState(cfg);
   const line = formatHeaderLine(snap);
   const status = $("washi-schedule-status");
   const bar = $("habit-cycle-bar");
@@ -692,7 +692,7 @@ async function refreshTodayChrome() {
   try { summary = await getTodaySummary(); } catch (e) { return; }
   if (!summary) return;
   let snap = null;
-  try { snap = resolveSchedule(await getHabitConfig()); } catch (e) {}
+  try { snap = computeScheduleState(await getHabitConfig()); } catch (e) {}
   const lesson = (snap && snap.currentLesson) || summary.currentLesson || 43;
   const lead = document.querySelector("#habit-today-hero .lead");
   if (lead) {
