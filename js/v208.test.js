@@ -24,11 +24,11 @@ const app = readFileSync(join(root, "js/app.js"), "utf8");
 const drill = readFileSync(join(root, "js/drill-engine.js"), "utf8");
 const tutor = readFileSync(join(root, "js/tutor-companion.js"), "utf8");
 
-ok("cache-bust css 2.1.0", index.includes("design-tokens.css?v=2.1.0"));
-ok("cache-bust app 2.1.0", index.includes("app.js?v=2.1.0"));
+ok("cache-bust css 2.2.0", index.includes("design-tokens.css?v=2.2.0"));
+ok("cache-bust app 2.2.0", index.includes("app.js?v=2.2.0"));
 ok("no leftover 2.0.8 cache-bust", !index.includes("?v=2.0.8"));
-ok("HABIT_VERSION 2.1.0", app.includes('HABIT_VERSION = "2.1.0"'));
-ok("TUTOR_VERSION 2.1.0", tutor.includes('TUTOR_VERSION = "2.1.0"'));
+ok("HABIT_VERSION 2.2.0", app.includes('HABIT_VERSION = "2.2.0"'));
+ok("TUTOR_VERSION 2.2.0", tutor.includes('TUTOR_VERSION = "2.2.0"'));
 
 ok("dark kh-pct", css.includes(".stat.kanji-home .kh-pct"));
 ok("dark lv", css.includes(".stat.kanji-home .lv"));

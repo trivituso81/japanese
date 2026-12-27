@@ -30,7 +30,7 @@ const store = readFileSync(join(root, "js/firebase-store.js"), "utf8");
 
 ok("viewport-fit + max-scale", /maximum-scale=1/.test(index) && /viewport-fit=cover/.test(index));
 ok("Outfit Zen Maru Shippori fonts", /family=Outfit:wght@500;600;700;800/.test(index) && /Zen\+Maru\+Gothic/.test(index) && /Shippori\+Mincho/.test(index));
-ok("cache-bust 2.1.0", index.includes("?v=2.1.0"));
+ok("cache-bust 2.2.0", index.includes("?v=2.2.0"));
 ok("schedule-anchor-btn", index.includes('id="schedule-anchor-btn"'));
 ok("hud-help-trigger", index.includes('id="hud-help-trigger"'));
 ok("hud-tutorial-layer", index.includes('id="hud-tutorial-layer"'));
@@ -56,7 +56,7 @@ ok("hud line", formatHudLine(computeScheduleState({
 }, "2026-12-29")) === "L43 · DAY 4/14 · P2");
 ok("no-orphan", formatJapaneseNoOrphan("マイク・ミラーです").includes("jp-nowrap"));
 ok("ring circ", Math.abs(RING_CIRCUMFERENCE - 175.93) < 0.01);
-ok("10 tutorials", Object.keys(TUTORIAL_REGISTRY).length === 10);
+ok("15 tutorials", Object.keys(TUTORIAL_REGISTRY).length === 15);
 ok("tutorial storage key", TUTORIAL_STORAGE_KEY === "jp_tutorial_state_v1");
 ok("firestore tutorialState", store.includes("tutorialState"));
 ok("firestore scheduleAnchor", store.includes("scheduleAnchor"));

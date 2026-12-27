@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Shippori+Mincho:wght@600;700&family=Zen+Maru+Gothic:wght@500;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=M+PLUS+Rounded+1c:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/design-tokens.css?v=2.1.0">
+<link rel="stylesheet" href="./css/design-tokens.css?v=2.2.0">
 <title>トムさんの勉強ガイド</title>
 <script>
 (function () {
@@ -3738,6 +3738,9 @@ document.addEventListener("DOMContentLoaded", function () {
     <button type="button" data-habit-tab="reference">
       <span class="washi-nav-ico" aria-hidden="true">参</span>Reference
     </button>
+    <button type="button" data-habit-tab="quest">
+      <span class="washi-nav-ico" aria-hidden="true">探</span>Quest
+    </button>
   </nav>
   <div class="washi-stage app-stage">
     <div class="washi-split">
@@ -3780,6 +3783,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 <div class="cycle-strip" id="today-cycle-strip"></div>
                 <p class="washi-kicker" id="today-session-pips" style="margin-top:8px"></p>
               </article>
+              <article class="hud-glass quest-portal-card" id="quest-portal-card" style="margin-top:12px;padding:14px">
+                <p class="washi-kicker">Dual Realm</p>
+                <h3>Kotoba Quest: Chronicles of the Dual Realm</h3>
+                <p>Walk Meishi Village and Kizashi Sky-Watch. Grammar is combat.</p>
+                <button type="button" class="hd-btn washi-btn primary" id="quest-portal-enter">Enter Quest</button>
+              </article>
             </div>
           </div>
         </section>
@@ -3810,6 +3819,7 @@ document.addEventListener("DOMContentLoaded", function () {
           <p>Vocabulary, grammar, kanji, and verb pills stay in the original study views below this chrome.</p>
         </section>
         <section id="habit-drill"></section>
+        <section id="habit-quest"></section>
       </div>
       <aside id="habit-companion">
         <p class="washi-kicker">Dialogue</p>
@@ -12605,7 +12615,7 @@ window.addEventListener("hashchange", () => { if (!ignoreHashchange) route(); })
 
 /* ============================================================
    Washi & Ink shell (Worker 1). Wave 3 HabitEngine.tryRoute claims
-   #/today #/mastery #/nao #/reference #/run #/run/shield.
+   #/today #/mastery #/nao #/reference #/run #/run/shield #/quest.
    #view is hidden on Today/Lessons/Nao-san/drill.
    ============================================================ */
 const WASHI_TAB_KEY = "mnn-washi-tab";
@@ -12703,7 +12713,7 @@ function washiFillLessons() {
 function washiSetTab(tab, opts) {
   const root = document.getElementById("habit-root");
   if (!root) return;
-  const allowed = { today: 1, lessons: 1, nao: 1, reference: 1, drill: 1 };
+  const allowed = { today: 1, lessons: 1, nao: 1, reference: 1, drill: 1, quest: 1 };
   const next = allowed[tab] ? tab : "today";
   root.setAttribute("data-habit-tab", next);
   if (next !== "drill") washiWriteTab(next);
@@ -13083,6 +13093,6 @@ function wireBotnavScroll() {
   });
 }
 </script>
-<script type="module" src="./js/app.js?v=2.1.0"></script>
+<script type="module" src="./js/app.js?v=2.2.0"></script>
 </body>
 </html>

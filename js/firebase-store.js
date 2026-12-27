@@ -51,6 +51,8 @@ export const DEFAULT_HABIT_CONFIG = Object.freeze({
     seen: Object.freeze({}),
     updatedAt: 0
   }),
+  naoWatchlist: Object.freeze([]),
+  questSave: Object.freeze({ version: 2 }),
   cycleDay: 1,
   frozenLesson: null,
   frozenCycleDay: null

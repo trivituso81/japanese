@@ -99,6 +99,52 @@ export const TUTORIAL_REGISTRY = {
       { selector: ".ltile.vocab, .ltile.grammar", text: "<strong>Dataset Switcher:</strong> Toggle Vocabulary and Grammar reference streams." },
       { selector: ".stat.kanji-home, .stat.verbs-home", text: "<strong>Coverage Tracks:</strong> Monitor cumulative Kanji and Verb mastery." }
     ]
+  },
+  tut_quest_overworld: {
+    mode: "hud_map",
+    badge: "QUEST OVERWORLD",
+    title: "Kotoba Quest: Dual Realm",
+    pips: [
+      { selector: "#quest-canvas", text: "<strong>Tap to walk:</strong> BFS path on the 16×16 map. WASD / arrows on desktop." },
+      { selector: "#quest-dpad", text: "<strong>D-pad:</strong> Coarse tile steps on the Right Dock." },
+      { selector: "#quest-rula-btn", text: "<strong>ルーラ:</strong> Warp between Meishi Village (L1) and Kizashi Sky-Watch (L43)." }
+    ]
+  },
+  tut_quest_shrine: {
+    mode: "spotlight",
+    badge: "SHRINE FORGE",
+    title: "Four-Stage Shrine Forge",
+    body: "Pick a lemma, pick a form, conjugate, then stamp the shrine. Each stamp writes the same FSRS card store as a drill strike.",
+    cue: "TRY IT: Choose a lemma, then a form",
+    targets: ["#quest-shrine"],
+    passThrough: "#quest-shrine button"
+  },
+  tut_quest_battle_menu: {
+    mode: "spotlight",
+    badge: "DQ COMMANDS",
+    title: "たたかう　じゅもん　ぼうぎょ",
+    body: "たたかう starts the 8s ring. じゅもん is the 2×3 conjugation pad. ぼうぎょ is Active Defense (3 pills). どうぐ is a stub. にげる flees with no extra FSRS penalty.",
+    cue: "TRY IT: Tap たたかう",
+    targets: ["#quest-battle-menu"],
+    passThrough: "#quest-battle-menu button"
+  },
+  tut_quest_active_defense: {
+    mode: "spotlight",
+    badge: "ACTIVE DEFENSE",
+    title: "Hear it, pick the meaning",
+    body: "Three pills. Speech is ja-JP speechSynthesis. No text field — Safari will not pop a keyboard.",
+    cue: "TRY IT: Tap the matching English pill",
+    targets: ["#quest-active-defense"],
+    passThrough: "#quest-active-defense button"
+  },
+  tut_quest_bounty: {
+    mode: "spotlight",
+    badge: "WATCHLIST BOUNTY",
+    title: "HOLD the 8-second ring",
+    body: "Bounty fights pull Nao-san's slow watchlist. The ring HOLDs while this guide is open, then resumes.",
+    cue: "TRY IT: Got It, then speak before the ring turns crimson",
+    targets: ["#quest-spoken-ring", "#spoken-tension-ring"],
+    passThrough: ".conj-pad button, .cloze-pills button"
   }
 };
 
@@ -194,6 +240,7 @@ export const TutorialEngine = {
     if (hash.startsWith("#/mastery") || hash.startsWith("#/cards")) return this.open("tut_screen_mastery", true);
     if (hash.startsWith("#/nao")) return this.open("tut_screen_nao", true);
     if (hash.startsWith("#/reference")) return this.open("tut_screen_reference", true);
+    if (hash.startsWith("#/quest")) return this.open("tut_quest_overworld", true);
     return this.open("tut_screen_today", true);
   },
 
@@ -218,7 +265,8 @@ export const TutorialEngine = {
     this.activeId = id;
     this.isManualReplay = isManual;
 
-    if ((window.location.hash || "").startsWith("#/run") && !window.appState?.run?.revealed) {
+    if ((window.location.hash || "").startsWith("#/quest")
+      || ((window.location.hash || "").startsWith("#/run") && !window.appState?.run?.revealed)) {
       this.pauseTimerFn();
     }
 
@@ -380,7 +428,8 @@ export const TutorialEngine = {
       layer.innerHTML = "";
     }
 
-    if ((window.location.hash || "").startsWith("#/run") && !window.appState?.run?.revealed) {
+    if ((window.location.hash || "").startsWith("#/quest")
+      || ((window.location.hash || "").startsWith("#/run") && !window.appState?.run?.revealed)) {
       this.resumeTimerFn();
     }
   }
