@@ -349,8 +349,8 @@ body.washi-play #habit-root {
 .washi-icon-btn {
   appearance: none;
   -webkit-appearance: none;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   border: 1px solid var(--washi-hairline);
   background: var(--washi-card);
@@ -498,8 +498,8 @@ body.washi-play #habit-root {
   display: none !important;
 }
 
-/* Wide / unfolded: drill or lessons left, Nao-san companion right */
-@media (min-width: 1100px) {
+/* Wide desktop (fine pointer). Coarse Duo landscape keeps thumb-zone bottom nav. */
+@media (min-width: 1100px) and (pointer: fine) {
   #habit-nav {
     position: fixed;
     top: var(--washi-chrome);
@@ -1036,7 +1036,8 @@ html[data-washi-theme="ink"] #habit-drill .hd-sprint-bar {
 
 .washi-signin {
   font-size: 13px;
-  min-height: 36px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0 12px;
   white-space: nowrap;
 }
@@ -1397,7 +1398,7 @@ body.washi-shell.washi-habit-page:has(#habit-root[data-habit-tab="drill"]) .wrap
   overflow: hidden;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1100px) and (pointer: fine) {
   #habit-root[data-habit-tab="drill"] {
     --stage-h: calc(100dvh - var(--washi-chrome) - 64px - 16px);
   }
@@ -1677,6 +1678,7 @@ html[data-washi-theme="ink"] #schedule-anchor-popover {
 @media (pointer: coarse) and (max-width: 1366px), (max-width: 1024px) {
   #habit-nav {
     position: fixed;
+    top: auto;
     bottom: 0;
     left: 0;
     right: 0;

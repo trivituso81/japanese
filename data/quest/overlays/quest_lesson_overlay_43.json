@@ -25,7 +25,8 @@
   "grammarFamilies": ["appearance_soudesu", "te_kimasu", "yosasoudesu"],
   "npcs": [
     { "id": "watcher_a", "name": "見張り", "x": 3, "y": 8, "line": "あしたは　あめが　ふりそうです。" },
-    { "id": "watcher_b", "name": "ソラ", "x": 8, "y": 8, "line": "ちょっと　行って来ます。" }
+    { "id": "watcher_b", "name": "ソラ", "x": 5, "y": 10, "line": "ちょっと　行って来ます。" },
+    { "id": "watcher_c", "name": "ヒナ", "x": 6, "y": 8, "line": "この空は　よさそうです。" }
   ],
   "prompts": [
     {

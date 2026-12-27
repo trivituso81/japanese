@@ -201,6 +201,15 @@ export async function pushNaoWatchlist(entry) {
   return next;
 }
 
+export async function removeNaoWatchlist(cardId) {
+  const list = await readNaoWatchlist();
+  const next = list.filter(x => x.cardId !== cardId);
+  try {
+    await setHabitConfig({ naoWatchlist: next });
+  } catch (e) { /* guest */ }
+  return next;
+}
+
 export function liveFsrsCards() {
   const inv = typeof getInventory === "function" ? getInventory() : [];
   const nowIso = new Date().toISOString();

@@ -49,7 +49,7 @@ import {
 import { SpokenTimer } from "./spoken-timer.js";
 import { TutorialEngine } from "./tutorial-engine.js";
 
-const HABIT_VERSION = "2.2.0";
+const HABIT_VERSION = "2.2.1";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({

@@ -25,7 +25,7 @@ export const SpokenTimer = {
     if (this.paused || this.frozenLatencyMs !== null) return;
     this.paused = true;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    this.elapsedBeforePause += now - this.t0;
+    if (this.t0) this.elapsedBeforePause += now - this.t0;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

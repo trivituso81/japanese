@@ -43,6 +43,7 @@ ok("no input in battle", battle.includes("Never mounts") || !/<input/i.test(batt
 ok("5 quest tutorials", ["tut_quest_overworld", "tut_quest_shrine", "tut_quest_battle_menu", "tut_quest_active_defense", "tut_quest_bounty"].every(id => tut.includes(id)));
 ok("HOLD pause on quest", tut.includes('startsWith("#/quest")') && tut.includes("pauseTimerFn"));
 ok("ルーラ", engine.includes("ルーラ") && engine.includes("meishi_village") && engine.includes("kizashi_sky_watch"));
+ok("live QA runner Duo-only", existsSync(join(root, "scripts/validate-live-quest.mjs")) && !readFileSync(join(root, "scripts/validate-live-quest.mjs"), "utf8").includes("webkit.launch"));
 ok("no adventures-of-tom", !index.includes("adventures-of-tom") && !engine.includes("adventures-of-tom"));
 ok("no japanese-data rewrite hook", !engine.includes("japanese-data.js"));
 
@@ -52,7 +53,8 @@ const files = [
   "css/quest-hud.css", "data/quest/inflections.json", "data/quest/grammar_templates.json",
   "data/quest/monster_catalog.json", "data/quest/overlays/quest_lesson_overlay_01.json",
   "data/quest/overlays/quest_lesson_overlay_43.json", "scripts/validate-quest-data.mjs",
-  "assets/quest/tiles/grass.png", "assets/quest/sprites/hero_down.png", "assets/quest/monsters/furisou.png"
+  "assets/quest/tiles/grass.png", "assets/quest/sprites/hero_down.png", "assets/quest/monsters/furisou.png",
+  "scripts/validate-live-quest.mjs"
 ];
 for (const f of files) ok("exists " + f, existsSync(join(root, f)));
 

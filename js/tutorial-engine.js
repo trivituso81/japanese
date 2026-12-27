@@ -132,7 +132,7 @@ export const TUTORIAL_REGISTRY = {
     mode: "spotlight",
     badge: "ACTIVE DEFENSE",
     title: "Hear it, pick the meaning",
-    body: "Three pills. Speech is ja-JP speechSynthesis. No text field — Safari will not pop a keyboard.",
+    body: "Three pills. Speech is ja-JP speechSynthesis. No text field, so Safari will not pop a keyboard.",
     cue: "TRY IT: Tap the matching English pill",
     targets: ["#quest-active-defense"],
     passThrough: "#quest-active-defense button"
@@ -240,7 +240,14 @@ export const TutorialEngine = {
     if (hash.startsWith("#/mastery") || hash.startsWith("#/cards")) return this.open("tut_screen_mastery", true);
     if (hash.startsWith("#/nao")) return this.open("tut_screen_nao", true);
     if (hash.startsWith("#/reference")) return this.open("tut_screen_reference", true);
-    if (hash.startsWith("#/quest")) return this.open("tut_quest_overworld", true);
+    if (hash.startsWith("#/quest")) {
+      if (document.querySelector("#quest-active-defense")) return this.open("tut_quest_active_defense", true);
+      if (document.querySelector("#quest-battle-menu")) return this.open("tut_quest_battle_menu", true);
+      if (document.querySelector("#quest-shrine") && !document.querySelector("#quest-shrine")?.hidden) {
+        return this.open("tut_quest_shrine", true);
+      }
+      return this.open("tut_quest_overworld", true);
+    }
     return this.open("tut_screen_today", true);
   },
 
@@ -260,7 +267,7 @@ export const TutorialEngine = {
     const spec = TUTORIAL_REGISTRY[id];
     if (!spec) return false;
     const selectors = spec.mode === "hud_map" ? spec.pips.map((p) => p.selector) : spec.targets;
-    if (!this.resolveVisibleElements(selectors).length) return false;
+    if (!this.resolveVisibleElements(selectors).length && !isManual) return false;
 
     this.activeId = id;
     this.isManualReplay = isManual;

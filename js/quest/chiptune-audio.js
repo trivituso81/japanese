@@ -2,11 +2,21 @@
  * Procedural Web Audio BGM/SFX + speechSynthesis ja-JP fallback.
  * No VOICEVOX pack.
  */
+import { isSoundEnabled } from "../audio-feedback.js";
 
 let ctx = null;
 let bgmNodes = [];
 let bgmTimer = null;
 let muted = false;
+
+function silenced() {
+  if (muted) return true;
+  try {
+    return typeof isSoundEnabled === "function" && !isSoundEnabled();
+  } catch (e) {
+    return false;
+  }
+}
 
 function audioCtx() {
   if (ctx) return ctx;
@@ -35,7 +45,7 @@ export async function resumeAudio() {
 
 function beep(freq, dur, type, gain) {
   const c = audioCtx();
-  if (!c || muted) return;
+  if (!c || silenced()) return;
   const o = c.createOscillator();
   const g = c.createGain();
   o.type = type || "square";
@@ -50,7 +60,7 @@ function beep(freq, dur, type, gain) {
 }
 
 export function sfx(name) {
-  if (muted) return;
+  if (silenced()) return;
   resumeAudio();
   if (name === "hit") beep(520, 0.12, "square", 0.05);
   else if (name === "crit") { beep(660, 0.1, "square", 0.05); beep(990, 0.16, "square", 0.04); }
@@ -72,13 +82,13 @@ const THEMES = {
 
 export function startBgm(theme) {
   stopBgm();
-  if (muted) return;
+  if (silenced()) return;
   const c = audioCtx();
   if (!c) return;
   const notes = THEMES[theme] || THEMES.overworld;
   let i = 0;
   const tick = () => {
-    if (muted) return;
+    if (silenced()) return;
     beep(notes[i % notes.length], 0.18, "square", 0.018);
     i += 1;
   };
@@ -96,7 +106,7 @@ export function stopBgm() {
 }
 
 export function speakJa(text) {
-  if (muted || !text) return;
+  if (silenced() || !text) return;
   try {
     if (typeof speechSynthesis === "undefined") return;
     speechSynthesis.cancel();
