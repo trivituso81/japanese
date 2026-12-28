@@ -54,6 +54,7 @@ function promptChoices(prompt, n) {
 
 export function createBattle(opts) {
   const root = opts.mount;
+  const logEl = opts.logEl || null;
   const onResolve = opts.onResolve || (async () => {});
   const onEnd = opts.onEnd || (() => {});
   let state = null;
@@ -100,17 +101,23 @@ export function createBattle(opts) {
     });
   }
 
+  function writeLog(html) {
+    if (logEl) logEl.innerHTML = html;
+  }
+
   function renderMenu() {
     const m = state.monster;
     const pal = m.palette || "base";
+    const w = m.artW || 64;
+    const h = m.artH || 64;
+    writeLog(esc(state.log));
     root.innerHTML = `
       <div class="quest-battle" data-phase="menu">
-        <div class="dq-window quest-battle-art pal-${esc(pal)}" id="quest-battle-art">
-          <img src="${esc(m.spriteUrl || "")}" alt="" width="64" height="64" class="quest-mon-img pal-${esc(pal)}">
+        <div class="quest-battle-art pal-${esc(pal)}" id="quest-battle-art">
+          <img src="${esc(m.spriteUrl || "")}" alt="" width="${w}" height="${h}" class="quest-mon-img pal-${esc(pal)}">
           <p class="quest-mon-name">${esc(m.nameJp || m.name)}</p>
           ${monsterHpBar(m)}
         </div>
-        <div class="dq-window" id="quest-battle-log">${esc(state.log)}</div>
         ${ringMarkup()}
         <div class="quest-cmd" id="quest-battle-menu" role="group" aria-label="Battle commands">
           ${COMMANDS.map(c => `<button type="button" data-cmd="${c.id}">${c.label}</button>`).join("")}
@@ -126,9 +133,9 @@ export function createBattle(opts) {
   function renderSpoken(prompt) {
     const pills = promptChoices(prompt, 6);
     state.phase = "spoken";
+    writeLog(`${esc(prompt.promptEn || "Speak the Japanese.")}<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span>`);
     root.innerHTML = `
       <div class="quest-battle" data-phase="spoken">
-        <div class="dq-window">${esc(prompt.promptEn || "Speak the Japanese.")}<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span></div>
         ${ringMarkup()}
         <div class="conj-pad" role="group" aria-label="Conjugation pad">
           ${pills.map((p) => `<button type="button" data-ans="${esc(p)}">${esc(p)}</button>`).join("")}
@@ -145,9 +152,9 @@ export function createBattle(opts) {
   function renderCloze(prompt) {
     const pills = promptChoices(prompt, 4);
     state.phase = "cloze";
+    writeLog(`${esc(prompt.promptEn || "")}<br><span class="jp-text">${withRuby(prompt.sentence || prompt.promptJp || "")}</span>`);
     root.innerHTML = `
       <div class="quest-battle" data-phase="cloze">
-        <div class="dq-window">${esc(prompt.promptEn || "")}<br><span class="jp-text">${withRuby(prompt.sentence || prompt.promptJp || "")}</span></div>
         ${ringMarkup()}
         <div class="cloze-pills" role="group" aria-label="Cloze">
           ${pills.map(p => `<button type="button" data-ans="${esc(p)}">${esc(p)}</button>`).join("")}
@@ -165,9 +172,9 @@ export function createBattle(opts) {
       });
     }
     state.phase = "conj";
+    writeLog(`${esc(prompt.promptEn || "Produce the form.")}<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span>`);
     root.innerHTML = `
       <div class="quest-battle" data-phase="conj">
-        <div class="dq-window">${esc(prompt.promptEn || "Produce the form.")}<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span></div>
         ${ringMarkup()}
         <div class="conj-pad" role="group" aria-label="Conjugation 2x3">
           ${pills.slice(0, 6).map(p => `<button type="button" data-ans="${esc(p)}">${esc(p)}</button>`).join("")}
@@ -183,9 +190,9 @@ export function createBattle(opts) {
       choices: prompt.choices && prompt.choices.length ? prompt.choices : [prompt.promptEn, "I will go.", "It is a book."]
     }, 3);
     state.phase = "ad";
+    writeLog(`Active Defense: 意味を選べ<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span>`);
     root.innerHTML = `
       <div class="quest-battle" data-phase="ad">
-        <div class="dq-window">Active Defense: 意味を選べ<br><span class="jp-text">${withRuby(prompt.promptJp || "")}</span></div>
         ${ringMarkup()}
         <div class="ad-pills" id="quest-active-defense" role="group" aria-label="Active Defense">
           ${pills.map(p => `<button type="button" data-ans="${esc(p)}">${esc(p)}</button>`).join("")}
@@ -236,6 +243,7 @@ export function createBattle(opts) {
         : outcome.graze ? "かすり。 Graze."
         : outcome.hit ? (outcome.overtime ? "遅い… Overtime." : "当たり！")
         : "ミス！";
+      writeLog(esc(state.log));
       const btn = root.querySelector(`[data-ans="${CSS.escape(raw)}"]`);
       if (btn) btn.classList.add(outcome.hit ? "quest-hit" : "quest-trap");
     }

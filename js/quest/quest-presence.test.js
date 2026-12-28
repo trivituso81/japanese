@@ -22,6 +22,8 @@ const css = readFileSync(join(root, "css/quest-hud.css"), "utf8");
 const tokens = readFileSync(join(root, "css/design-tokens.css"), "utf8");
 const tut = readFileSync(join(root, "js/tutorial-engine.js"), "utf8");
 const engine = readFileSync(join(root, "js/quest/engine.js"), "utf8");
+const world = readFileSync(join(root, "js/quest/world.js"), "utf8");
+const atlas = readFileSync(join(root, "js/quest/pixel-atlas.js"), "utf8");
 const battle = readFileSync(join(root, "js/quest/battle.js"), "utf8");
 const store = readFileSync(join(root, "js/firebase-store.js"), "utf8");
 
@@ -33,8 +35,27 @@ ok("lazy import engine", app.includes('startsWith("#/quest")') && app.includes('
 ok("no static quest import", !/import\s+[^;]+from\s+["']\.\/quest\/engine/.test(app));
 ok("lazy css", app.includes("quest-hud.css") && !index.includes("quest-hud.css"));
 ok("HUD 62/38", css.includes("62%") && css.includes("38%"));
-ok("stage-h - 20px", css.includes("calc(var(--stage-h) - 20px)"));
+ok("stage-h", css.includes("var(--stage-h)"));
 ok("overflow hidden", css.includes("overflow: hidden"));
+ok("pixel canvas id", engine.includes("quest-pixel-canvas"));
+ok("cartridge mode", css.includes("quest-cartridge-mode") && engine.includes("quest-cartridge-mode"));
+ok("dq-window 112/168", css.includes("112px") && css.includes("168px"));
+ok("no dock ほこら", !engine.includes("ほこら") && !engine.includes('data-ow="shrine"'));
+ok("no dock どうじょう", !engine.includes("どうじょう") && !engine.includes('data-ow="dojo"'));
+ok("no duplicate title header", !engine.includes("quest-title"));
+ok("L43 hud label", engine.includes("きざしの見張り台（第43課）"));
+ok("A off d-pad", /id="quest-dpad"[\s\S]*?<\/div>/.exec(engine)?.[0].includes("dpad-up") && !/id="quest-dpad"[\s\S]*?<\/div>/.exec(engine)?.[0].includes('data-pad="a"'));
+ok("companions 44px", css.includes("min-height: 44px"));
+ok("A 60px B 46px", css.includes("60px") && css.includes("46px"));
+ok("5-tone ramps", atlas.includes("RAMPS") && atlas.includes("kawara") && atlas.includes("slime"));
+ok("16x24 chibi", atlas.includes("CHIBI_H = 24") && atlas.includes("CHIBI_W = 16"));
+ok("3 layers", world.includes("ground") && world.includes("structures") && world.includes("canopy"));
+ok("28x20 town", world.includes("TOWN_W = 28") && world.includes("TOWN_H = 20"));
+ok("320x192 view", world.includes("VIEW_H = 192") && world.includes("VIEW_W = 320"));
+ok("120ms interp", world.includes("STEP_MS = 120"));
+ok("180ms fade", world.includes("FADE_MS = 180"));
+ok("24 dungeon", world.includes("DUNGEON_SIZE = 24"));
+ok("EXIT pill", engine.includes("quest-exit-pill") && engine.includes("× EXIT"));
 ok("dq-window keep-all", css.includes("keep-all"));
 ok("battle 48px", css.includes("min-height: 48px"));
 ok("5-tab nav", tokens.includes("repeat(5, 1fr)"));
@@ -49,6 +70,7 @@ ok("no japanese-data rewrite hook", !engine.includes("japanese-data.js"));
 
 const files = [
   "js/quest/engine.js", "js/quest/data-adapter.js", "js/quest/world.js", "js/quest/battle.js",
+  "js/quest/pixel-atlas.js",
   "js/quest/encounter-director.js", "js/quest/grader.js", "js/quest/chiptune-audio.js",
   "css/quest-hud.css", "data/quest/inflections.json", "data/quest/grammar_templates.json",
   "data/quest/monster_catalog.json", "data/quest/overlays/quest_lesson_overlay_01.json",

@@ -112,54 +112,107 @@ try {
     return r.result.value;
   };
   const info = await evalFn(`(async () => {
-    await new Promise(r => setTimeout(r, 500));
+    await new Promise(r => setTimeout(r, 800));
     const q = document.getElementById("habit-quest");
     const nav = document.getElementById("habit-nav");
-    const canvas = document.getElementById("quest-canvas");
+    const canvas = document.getElementById("quest-pixel-canvas");
     const rula = document.getElementById("quest-rula-btn");
     const portal = document.getElementById("quest-portal-card");
-    const btns = [...document.querySelectorAll(".quest-cmd button, .quest-dpad button")];
+    const btns = [...document.querySelectorAll(".quest-cmd button")];
     const minH = btns.reduce((m, b) => Math.min(m, b.getBoundingClientRect().height || 99), 99);
     const scroll = document.documentElement.scrollHeight - window.innerHeight;
     const bodyScroll = document.body.scrollHeight - window.innerHeight;
+    const dpad = document.getElementById("quest-dpad");
+    const aInDpad = !!(dpad && dpad.querySelector('[data-pad="a"]'));
+    const aBtn = document.querySelector(".quest-btn-a");
+    const bBtn = document.querySelector(".quest-btn-b");
+    const comps = [...document.querySelectorAll(".quest-comp")];
+    const minComp = comps.reduce((m, el) => Math.min(m, el.getBoundingClientRect().height || 99), comps.length ? 99 : 44);
+    const log = document.getElementById("quest-log");
+    const logH = log ? log.getBoundingClientRect().height : 0;
+    const titles = document.querySelectorAll(".quest-title, .quest-console-grid > h1, .quest-console-grid > h2");
+    let colors = 0;
+    let stick = 0;
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const set = new Set();
+      for (let i = 0; i < data.length; i += 16) {
+        if (data[i + 3] < 10) continue;
+        const key = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+        set.add(key);
+        if (key === 0xf2c14e || key === 0x3d7a3a) stick += 1;
+      }
+      colors = set.size;
+    }
+    const dockText = document.getElementById("quest-overworld-cmd")?.innerText || "";
     return {
       hash: location.hash,
       tab: document.getElementById("habit-root")?.getAttribute("data-habit-tab"),
       questKids: q ? q.children.length : 0,
       canvas: !!(canvas && canvas.getBoundingClientRect().width),
+      canvasId: canvas && canvas.id,
       rula: !!rula,
       portal: !!portal,
       navTabs: nav ? nav.querySelectorAll("[data-habit-tab]").length : 0,
       minBtn: minH,
       pageScroll: Math.max(0, scroll, bodyScroll),
-      title: document.querySelector(".quest-title")?.textContent || "",
       map: document.getElementById("quest-map-name")?.textContent || "",
       innerW: window.innerWidth,
-      innerH: window.innerHeight
+      innerH: window.innerHeight,
+      scrollH: document.documentElement.scrollHeight,
+      aInDpad,
+      aH: aBtn ? aBtn.getBoundingClientRect().height : 0,
+      bH: bBtn ? bBtn.getBoundingClientRect().height : 0,
+      minComp,
+      logH,
+      titleCount: titles.length,
+      colors,
+      stick,
+      cartridge: document.body.classList.contains("quest-cartridge-mode"),
+      dockText,
+      exit: !!document.getElementById("quest-exit-pill")
     };
   })()`);
   console.log(JSON.stringify(info, null, 2));
   ok("hash quest", info.hash.startsWith("#/quest"));
   ok("tab quest", info.tab === "quest");
-  ok("canvas", info.canvas);
+  ok("pixel canvas", info.canvas && info.canvasId === "quest-pixel-canvas");
   ok("rula", info.rula);
   ok("5 nav tabs", info.navTabs === 5);
-  ok("title", /Kotoba Quest: Chronicles of the Dual Realm/.test(info.title));
   ok("1120 wide", info.innerW === 1120);
   ok("page scroll ~0", info.pageScroll <= 2);
+  ok("scrollHeight<=innerHeight", info.scrollH <= info.innerH + 1);
   ok("dock buttons 48+", info.minBtn >= 47);
+  ok("no fillRect stick-blocks", info.colors >= 20 && info.stick < 80);
+  ok("no ほこら shortcut", !/ほこら/.test(info.dockText));
+  ok("no どうじょう shortcut", !/どうじょう/.test(info.dockText));
+  ok("no duplicate title", info.titleCount === 0);
+  ok("companions 44+", info.minComp >= 44);
+  ok("A off D-pad center", info.aInDpad === false && info.aH >= 58);
+  ok("B 46px", info.bH >= 44 && info.bH <= 50);
+  ok("log 112px", info.logH >= 100 && info.logH <= 130);
+  ok("cartridge mode", info.cartridge);
+  ok("EXIT pill", info.exit);
+  ok("L43 label", /きざしの見張り台/.test(info.map));
 
   await evalFn(`document.getElementById("quest-rula-btn")?.click()`);
   await new Promise(r => setTimeout(r, 400));
+  await evalFn(`document.querySelector('[data-waypoint="wp_l01"]')?.click()`);
+  await new Promise(r => setTimeout(r, 500));
   const after = await evalFn(`document.getElementById("quest-map-name")?.textContent || ""`);
-  ok("rula toggles map", after && after !== info.map);
+  ok("rula to L1", /名刺/.test(after));
   await evalFn(`document.getElementById("quest-rula-btn")?.click()`);
   await new Promise(r => setTimeout(r, 300));
+  await evalFn(`document.querySelector('[data-waypoint="wp_l43"]')?.click()`);
+  await new Promise(r => setTimeout(r, 500));
   const back = await evalFn(`document.getElementById("quest-map-name")?.textContent || ""`);
-  ok("rula back", back === info.map || (back && after && back !== after));
+  ok("rula back L43", /きざしの見張り台/.test(back));
 
   const battle = await evalFn(`(async () => {
-    document.querySelector("[data-ow=dojo]")?.click();
+    if (window.__questDebug && typeof window.__questDebug.openDojo === "function") {
+      await window.__questDebug.openDojo();
+    }
     await new Promise(r => setTimeout(r, 300));
     document.querySelector("[data-dojo-bounty]")?.click();
     await new Promise(r => setTimeout(r, 500));

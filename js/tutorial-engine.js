@@ -105,9 +105,9 @@ export const TUTORIAL_REGISTRY = {
     badge: "QUEST OVERWORLD",
     title: "Kotoba Quest: Dual Realm",
     pips: [
-      { selector: "#quest-canvas", text: "<strong>Tap to walk:</strong> BFS path on the 16×16 map. WASD / arrows on desktop." },
-      { selector: "#quest-dpad", text: "<strong>D-pad:</strong> Coarse tile steps on the Right Dock." },
-      { selector: "#quest-rula-btn", text: "<strong>ルーラ:</strong> Warp between Meishi Village (L1) and Kizashi Sky-Watch (L43)." }
+      { selector: "#quest-pixel-canvas", text: "<strong>Tap to walk:</strong> 28×20 town, 120ms steps. Walk into doorways." },
+      { selector: "#quest-dpad", text: "<strong>D-pad:</strong> Cross pad. A and B sit beside it, not in the center." },
+      { selector: "#quest-rula-btn", text: "<strong>ルーラ:</strong> Warp 名刺の村 (L1) ↔ きざしの見張り台 (L43)." }
     ]
   },
   tut_quest_shrine: {
