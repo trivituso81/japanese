@@ -49,7 +49,7 @@ import {
 import { SpokenTimer } from "./spoken-timer.js";
 import { TutorialEngine } from "./tutorial-engine.js";
 
-const HABIT_VERSION = "2.2.1";
+const HABIT_VERSION = "2.3.0";
 
 /** DOM ids reserved for the habit shell. */
 export const HABIT_MOUNT_IDS = Object.freeze({
@@ -516,6 +516,9 @@ export function tryRoute(hash) {
     afterTabPaint("quest", h);
     loadQuestRoute();
     return true;
+  }
+  if (questMod && typeof questMod.unmountQuest === "function") {
+    questMod.unmountQuest();
   }
   const tab = HASH_TAB[h];
   if (!tab) return false;

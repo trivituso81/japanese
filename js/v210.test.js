@@ -30,7 +30,7 @@ const store = readFileSync(join(root, "js/firebase-store.js"), "utf8");
 
 ok("viewport-fit + max-scale", /maximum-scale=1/.test(index) && /viewport-fit=cover/.test(index));
 ok("Outfit Zen Maru Shippori fonts", /family=Outfit:wght@500;600;700;800/.test(index) && /Zen\+Maru\+Gothic/.test(index) && /Shippori\+Mincho/.test(index));
-ok("cache-bust 2.2.1", index.includes("?v=2.2.1"));
+ok("cache-bust 2.3.0", index.includes("?v=2.3.0"));
 ok("schedule-anchor-btn", index.includes('id="schedule-anchor-btn"'));
 ok("hud-help-trigger", index.includes('id="hud-help-trigger"'));
 ok("hud-tutorial-layer", index.includes('id="hud-tutorial-layer"'));
